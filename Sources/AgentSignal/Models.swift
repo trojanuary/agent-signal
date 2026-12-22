@@ -156,11 +156,12 @@ struct Session: Codable, Identifiable, Hashable {
     var note: String = ""
     /// Hidden from the lists until the agent does something again in this session.
     var hidden: Bool?
-    /// Set when you change the status yourself (✓ or ■ on a card). The Claude app's and the cloud's
-    /// records still say what they said before, so they don't change it back until the session does
-    /// something new there: a status other than `was`, or activity after `at` (see Store.follow).
-    var yourStatus: YourStatus?
-    struct YourStatus: Codable, Hashable { var was: SessionStatus; var at: Date }
+    /// Set when you mark it finished or stopped, or hide it. The Claude app's and the cloud's records
+    /// still say what they said when you did, so they don't bring the card back until the session
+    /// does something new there: a status other than `was`, or a new note on where it stands
+    /// (see Store.follow). Their activity times alone don't count: they move without a new turn.
+    var dismissed: Dismissal?
+    struct Dismissal: Codable, Hashable { var was: SessionStatus; var report: String? }
     /// Added by hand (for something AgentSignal can't see, like an agent on another machine).
     /// You set its status yourself; nothing changes it automatically.
     var manual: Bool?

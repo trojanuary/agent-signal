@@ -469,8 +469,50 @@ final class ClaudeAppTests: AgentSignalTestCase {
         store.setStatus(store.data.sessions.first { $0.id == "session_9" }!, .finished)
         store.syncProjectThread(waiting, folder: "agent-deck-test")
         XCTAssertEqual(store.data.sessions.first { $0.id == "session_9" }?.status, .finished)
-        var again = waiting; again.lastActivity = Date().addingTimeInterval(60)
+        var later = waiting; later.lastActivity = Date().addingTimeInterval(60)
+        store.syncProjectThread(later, folder: "agent-deck-test")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "session_9" }?.status, .finished,
+                       "the cloud's activity time moves on without a new turn: that alone doesn't bring it back")
+        var again = later; again.report = "Asks which mesh size to use"
         store.syncProjectThread(again, folder: "agent-deck-test")
         XCTAssertEqual(store.data.sessions.first { $0.id == "session_9" }?.status, .needsYou, "a new question shows again")
+    }
+
+    func test_A15_hiddenAndRemovedCloudCardsStayAway() {
+        let store = Store(live: false)
+        func card(_ id: String) -> Session? { store.data.sessions.first { $0.id == id } }
+        var thread = Online.CloudSession(id: "session_h", title: "Meshing and CFD", repo: "", status: .finished,
+                                         created: now.addingTimeInterval(-600), lastActivity: now.addingTimeInterval(-60))
+        thread.report = "The README describes all three"
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+
+        // Hidden: the cloud's newer activity time alone doesn't bring it back; a new turn does.
+        store.setHidden(card("session_h")!, true)
+        thread.lastActivity = Date().addingTimeInterval(60)
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        XCTAssertEqual(card("session_h")?.hidden, true)
+        thread.status = .stopped   // the cloud calls a thread quiet for 2 hours stopped
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        XCTAssertEqual(card("session_h")?.hidden, true, "going quiet doesn't bring it back")
+        XCTAssertEqual(card("session_h")?.status, .stopped)
+        thread.status = .working
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        XCTAssertNil(card("session_h")?.hidden, "working again: it's back")
+
+        // Stopped, then hidden: still stays away while nothing new happens.
+        thread.status = .finished
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        store.setStatus(card("session_h")!, .stopped)
+        store.setHidden(card("session_h")!, true)
+        thread.lastActivity = Date().addingTimeInterval(120)
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        XCTAssertEqual(card("session_h")?.status, .stopped)
+        XCTAssertEqual(card("session_h")?.hidden, true)
+
+        // Removed for good: the cloud and the Claude app don't add it again.
+        store.remove(card("session_h")!)
+        store.syncProjectThread(thread, folder: "Three-Hour-Research")
+        store.syncCloud([thread], agent: .claude, home: TestEnv.home + "/.claude")
+        XCTAssertNil(card("session_h"))
     }
 }

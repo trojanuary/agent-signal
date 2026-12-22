@@ -279,8 +279,15 @@ final class Store {
     /// Hiding only takes it off the lists; it comes back by itself when the agent does something there.
     func setHidden(_ session: Session, _ hidden: Bool) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        if hidden { dismiss(&data.sessions[i]) }
         data.sessions[i].hidden = hidden ? true : nil
         save()
+    }
+
+    /// Notes what the Claude app or the cloud said when you dismissed a card (see Session.dismissed).
+    /// A second dismissal (✓ then hide) keeps what they said before the first.
+    private func dismiss(_ s: inout Session) {
+        s.dismissed = s.dismissed ?? .init(was: s.status, report: s.lastReport)
     }
 
     func setHidden(_ project: Project, _ hidden: Bool) {
@@ -291,11 +298,19 @@ final class Store {
 
     /// The popover's "Clear": hides every stopped session.
     func hideStopped() {
-        for i in data.sessions.indices where data.sessions[i].status == .stopped { data.sessions[i].hidden = true }
+        for i in data.sessions.indices where data.sessions[i].status == .stopped { dismiss(&data.sessions[i]); data.sessions[i].hidden = true }
         save()
     }
 
-    func remove(_ session: Session) { data.sessions.removeAll { $0.id == session.id }; save() }
+    /// Removed for good: the Claude app's and the cloud's lists still have it, so its id is kept
+    /// (the newest 500) and they don't add it again (see wasRemoved).
+    func remove(_ session: Session) {
+        data.sessions.removeAll { $0.id == session.id }
+        let removed = UserDefaults.standard.stringArray(forKey: "removedSessions") ?? []
+        UserDefaults.standard.set(Array((removed + [session.id]).suffix(500)), forKey: "removedSessions")
+        save()
+    }
+    func wasRemoved(_ id: String) -> Bool { UserDefaults.standard.stringArray(forKey: "removedSessions")?.contains(id) == true }
     func remove(_ account: Account) { data.accounts.removeAll { $0.id == account.id }; save() }
 
     func remove(_ project: Project) {
@@ -319,8 +334,7 @@ final class Store {
 
     func setStatus(_ session: Session, _ status: SessionStatus) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
-        // A second change (✓ then ■) keeps the status the app or cloud last reported, not your first change.
-        data.sessions[i].yourStatus = .init(was: data.sessions[i].yourStatus?.was ?? data.sessions[i].status, at: Date())
+        dismiss(&data.sessions[i])
         setStatus(&data.sessions[i], status, notify: false)   // you did it yourself, so no pop-up
         data.sessions[i].lastActivity = Date()
         save()
@@ -451,7 +465,7 @@ final class Store {
             project.claudeProject = true
             project.hidden = nil
             update(project)
-            guard !data.sessions.contains(where: { $0.id == space.id }) else { continue }
+            guard !data.sessions.contains(where: { $0.id == space.id }), !wasRemoved(space.id) else { continue }
             // Opening a project again in the app adds a new entry for it: that's its only sign of
             // activity, so the project's existing card moves up instead of a second card appearing.
             if let i = data.sessions.firstIndex(where: { $0.projectID == project.id && $0.status == .untracked }) {
@@ -644,7 +658,7 @@ final class Store {
     /// The reminder's Hide button: hides just those. Nothing is hidden without it.
     func hideLongStopped() {
         let ids = Set(longStopped.map(\.id))
-        for i in data.sessions.indices where ids.contains(data.sessions[i].id) { data.sessions[i].hidden = true }
+        for i in data.sessions.indices where ids.contains(data.sessions[i].id) { dismiss(&data.sessions[i]); data.sessions[i].hidden = true }
         markedStopped = []
         attentionVersion += 1
         save()
@@ -699,13 +713,12 @@ final class Store {
                 s.runsIn = .claudeApp
                 // Sessions running on this Mac also send hook events, which are more exact; keep theirs.
                 if s.pid == nil, f.lastActivity > s.lastActivity || s.status != f.status {
-                    follow(&s, status: f.status, lastActivity: f.lastActivity)
-                    if f.lastActivity > s.lastActivity { s.lastActivity = f.lastActivity; s.hidden = nil }
+                    follow(&s, status: f.status, report: f.report, lastActivity: f.lastActivity)
                 }
                 if s != before { data.sessions[i] = s; changed = true }
             } else {
                 // Like opencode: don't add old, finished sessions on first sight.
-                guard f.status != .stopped else { continue }
+                guard f.status != .stopped, !wasRemoved(f.id) else { continue }
                 let fallback = f.cowork ? "Cowork" : (f.folder as NSString).lastPathComponent
                 var s = Session(id: f.id, agent: .claude, accountID: account.id, machine: machine, folder: f.folder,
                                 title: !f.title.isEmpty ? f.title : !f.firstAsk.isEmpty ? f.firstAsk : fallback, runsIn: .claudeApp, started: f.created)
@@ -806,10 +819,9 @@ final class Store {
             if data.sessions[i].status == .untracked { data.sessions[i].lastReport = nil; data.sessions[i].lastCommand = nil }
             if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
             if !c.report.isEmpty { data.sessions[i].lastReport = c.report }
-            follow(&data.sessions[i], status: c.status, lastActivity: c.lastActivity)
-            if c.lastActivity > data.sessions[i].lastActivity { data.sessions[i].lastActivity = c.lastActivity; data.sessions[i].hidden = nil }
+            follow(&data.sessions[i], status: c.status, report: c.report, lastActivity: c.lastActivity)
         } else {
-            guard c.status != .stopped else { return }
+            guard c.status != .stopped, !wasRemoved(c.id) else { return }
             var s = Session(id: c.id, agent: .claude, accountID: data.accounts.first { $0.agent == .claude }?.id,
                             machine: "Cloud", folder: folder, title: c.title.isEmpty ? folder : c.title, runsIn: .cloud, started: c.created)
             s.projectID = (data.projects.first { $0.name == folder } ?? newProject(named: folder)).id
@@ -834,8 +846,7 @@ final class Store {
         for c in recent where !bridges.contains(ClaudeApp.bridgeTail(c.id)) {   // Remote Control copy of a session already shown
             if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
                 if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
-                follow(&data.sessions[i], status: c.status, lastActivity: c.lastActivity)
-                if c.lastActivity > data.sessions[i].lastActivity { data.sessions[i].lastActivity = c.lastActivity; data.sessions[i].hidden = nil }
+                follow(&data.sessions[i], status: c.status, report: c.report, lastActivity: c.lastActivity)
                 if c.remoteControl { data.sessions[i].machine = "Another computer" }
                 if data.sessions[i].folder.isEmpty { data.sessions[i].folder = c.repo }
                 // Earlier versions missed the repo and put these under Unsorted.
@@ -844,7 +855,7 @@ final class Store {
                     data.sessions[i].projectID = (data.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } ?? newProject(named: name)).id
                 }
             } else {
-                guard c.status != .stopped else { continue }
+                guard c.status != .stopped, !wasRemoved(c.id) else { continue }
                 let name = (c.repo as NSString).lastPathComponent
                 // A Remote Control copy not running on this Mac (those were skipped above) is on another computer.
                 var s = Session(id: c.id, agent: agent, accountID: account.id, machine: c.remoteControl ? "Another computer" : "Cloud", folder: c.repo,
@@ -1019,18 +1030,32 @@ final class Store {
         return p["message"]?.string ?? "Waiting for your input"
     }
 
-    /// Every status change goes through here, so this is the one place that pops up a notification.
-    /// Takes the status the Claude app or the cloud reports for a session. If you set its status
-    /// yourself, theirs still says what it said before you clicked: that is ignored until the session
-    /// does something new there (a different status, or newer activity). Without this a card you
-    /// marked finished or stopped came back as Needs you on the next check, a few seconds later.
-    private func follow(_ s: inout Session, status: SessionStatus, lastActivity: Date) {
-        if let yours = s.yourStatus {
-            guard status != yours.was || lastActivity > yours.at else { return }
-            s.yourStatus = nil
+    /// Takes what the Claude app or the cloud reports for a session: its status, its note on where it
+    /// stands, and when it was last active (which moves the card up and brings a hidden one back).
+    /// A card you dismissed (✓, ■ or hide) stays as you left it until the session does something new
+    /// there: a status other than the one it had then, or a new note. Their activity times alone
+    /// don't count: the cloud's move on without a new turn, which brought dismissed cards back.
+    private func follow(_ s: inout Session, status: SessionStatus, report: String, lastActivity: Date) {
+        if let d = s.dismissed {
+            let changed = status != d.was || (!report.isEmpty && report != (d.report ?? ""))
+            // Going quiet isn't something new either: after a few idle hours they call it stopped.
+            // The card shows that, but stays dismissed.
+            if changed, status == .stopped {
+                if s.status != .stopped { setStatus(&s, .stopped, notify: false) }
+                s.dismissed?.was = .stopped
+            }
+            guard changed, status != .stopped else {
+                if lastActivity > s.lastActivity { s.lastActivity = lastActivity }
+                return
+            }
+            s.dismissed = nil
+            s.hidden = nil
         }
         if s.status != status { setStatus(&s, status) }
+        if lastActivity > s.lastActivity { s.lastActivity = lastActivity; s.hidden = nil }
     }
+
+    /// Every status change goes through here, so this is the one place that pops up a notification.
 
     private func setStatus(_ session: inout Session, _ status: SessionStatus, notify: Bool = true) {
         let old = session.status
