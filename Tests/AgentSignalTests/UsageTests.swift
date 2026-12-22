@@ -91,6 +91,64 @@ final class UsageTests: AgentSignalTestCase {
         XCTAssertEqual(business.email, "me@example.com")
     }
 
+    func test_U22_changingPlansKeepsOneCodexAccount() throws {
+        let home = TestEnv.home + "/.codex"
+        TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "prolite"))"}}"#, to: home + "/auth.json")
+        TestEnv.write(rolloutLine(primary: window(95, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "pro", time: "2026-12-18T20:32:00Z"),
+                      to: home + "/sessions/2026/12/18/rollout-pro.jsonl")
+        TestEnv.write(rolloutLine(primary: window(93, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "prolite", time: "2026-12-22T13:42:00Z"),
+                      to: home + "/sessions/2026/12/22/rollout-prolite.jsonl")
+
+        let store = Store(live: false)
+        store.discoverAccounts()
+        let codex = store.data.accounts.filter { $0.agent == .codex }
+        XCTAssertEqual(codex.map(\.plan), ["Prolite"])
+        XCTAssertEqual(codex.first?.usage.first?.usedPercent, 93)
+    }
+
+    func test_U23_rowsLeftByEarlierPlansAreMergedAtLaunch() throws {
+        func row(_ plan: String, label: String = "Personal", email: String = "me@example.com", daysAgo: Double) -> Account {
+            var a = Account(agent: .codex, label: label, email: email, configDir: TestEnv.home + "/.codex")
+            a.workspace = "plan:" + plan
+            a.usageAsOf = now.addingTimeInterval(-daysAgo * 86400)
+            return a
+        }
+        let business = row("self_serve_business_prolite", label: "Business", daysAgo: 6)
+        let pro = row("pro", label: "Side projects", daysAgo: 4), free = row("free", daysAgo: 3), prolite = row("prolite", daysAgo: 0)
+        let someoneElse = row("pro", email: "other@example.com", daysAgo: 5)
+        let before = Store(live: false)
+        before.data.accounts = [business, pro, free, prolite, someoneElse]
+        before.data.sessions = [Session(id: "old", agent: .codex, accountID: pro.id, machine: "m", folder: "/w", title: "t")]
+        before.save()
+
+        let store = Store(live: false)
+        XCTAssertEqual(store.data.accounts.map(\.id), [business.id, prolite.id, someoneElse.id], "one per login and workspace, with the newest numbers")
+        XCTAssertEqual(store.data.sessions.first?.accountID, prolite.id, "its sessions move to the row that stays")
+        XCTAssertEqual(store.account(prolite.id)?.label, "Side projects", "a label you typed is kept")
+    }
+
+    func test_U24_codexCloudTasksGoToTheWorkspaceSignedInToNow() {
+        let home = TestEnv.home + "/.codex"
+        TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "pro"))"}}"#, to: home + "/auth.json")
+        var business = Account(agent: .codex, label: "Business", email: "me@example.com", configDir: home)
+        business.workspace = "plan:business"
+        var personal = Account(agent: .codex, email: "me@example.com", configDir: home)
+        personal.workspace = "plan:pro"
+        let store = Store(live: false)
+        store.data.accounts = [business, personal]
+        store.syncCloud([Online.CloudSession(id: "task", title: "Fix it", repo: "me/app", status: .working, created: now, lastActivity: now)],
+                        agent: .codex, home: home)
+        XCTAssertEqual(store.data.sessions.first?.accountID, personal.id, "not just the first account of that folder")
+    }
+
+    func test_U25_the30DayLimitIsCalledMonthlyInLogsAndLive() {
+        let log = rolloutLine(primary: window(5, minutes: 43200, resetsIn: 15 * 86400), secondary: nil, plan: "free")
+        XCTAssertEqual(Store.parseCodexLimits(log, now: now)?.windows.map(\.name), ["Monthly"])
+        let live: [String: Any] = ["rateLimits": ["primary": ["usedPercent": 5, "windowDurationMins": 43200], "planType": "free"]]
+        XCTAssertEqual(Online.parseCodexLimits(live)?.windows.map(\.name), ["Monthly"])
+        XCTAssertEqual(UsageWindow(name: "Monthly", usedPercent: 5, resetsAt: now.addingTimeInterval(15 * 86400)).evenPace(now: now) ?? 0, 0.5, accuracy: 0.001)
+    }
+
     func test_U07_newestRolloutWithLimitsIsUsedEvenIfOlderFolder() throws {
         let home = TestEnv.home + "/.codex"
         TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "pro"))"}}"#, to: home + "/auth.json")

@@ -167,13 +167,13 @@ struct Session: Codable, Identifiable, Hashable {
 }
 
 struct UsageWindow: Codable, Hashable {
-    var name: String          // "5-hour" or "Weekly"
+    var name: String          // "5-hour", "Weekly" or "Monthly"
     var usedPercent: Double
     var resetsAt: Date?
 
-    /// How long the window lasts, from its name ("5-hour", "Weekly", "Weekly Fable"). Nil for others.
+    /// How long the window lasts, from its name ("5-hour", "Weekly", "Weekly Fable", "Monthly"). Nil for others.
     var length: TimeInterval? {
-        name.hasPrefix("5-hour") ? 5 * 3600 : name.hasPrefix("Weekly") ? 7 * 86400 : nil
+        name.hasPrefix("5-hour") ? 5 * 3600 : name.hasPrefix("Weekly") ? 7 * 86400 : name.hasPrefix("Monthly") ? 30 * 86400 : nil
     }
 
     /// The pace mark: how far through the window we are (0 to 1), which is where usage would be if
@@ -210,9 +210,13 @@ struct Account: Codable, Identifiable, Hashable {
     /// Plan name as the agent's own logs report it, e.g. "Business Pro Lite".
     var plan: String?
     /// Codex only: one login can switch between workspaces (Personal, Business) inside the app,
-    /// each with its own limits, so each gets its own account. Codex's logs name the workspace's
-    /// plan with every reading ("plan:self_serve_business_prolite", "plan:pro"), and that's the key.
+    /// each with its own limits, so each gets its own account. This is the plan in its latest reading
+    /// ("plan:self_serve_business_prolite", "plan:pro"). It says whether the account is Business or
+    /// Personal, and it changes when you change plans (see Store.isCodexAccount).
     var workspace: String?
+
+    /// The limits that still count: a window whose reset time has passed has no current number.
+    var currentUsage: [UsageWindow] { usage.filter { ($0.resetsAt ?? .distantFuture) > Date() } }
 
     var isBusiness: Bool { label.lowercased().contains("business") || label.lowercased().contains("work") }
     var title: String { "\(agent.displayName) · \(label)" }

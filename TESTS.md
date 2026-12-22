@@ -93,6 +93,10 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | U18 | The pace mark on a usage bar is how far through its window we are (5-hour, Weekly and model weekly limits); windows of unknown length, without a reset time or already reset get none. | ✅ |
 | U19 | "Out in …" shows only when the pace so far would use the limit up before it resets, not in the first tenth of a window, and not once it's used up. | ✅ |
 | U21 | Each limit alert (85% used, going fast) fires once per window, and again in the next window. | ✅ |
+| U22 | Changing plans (Pro to Prolite) keeps one Codex account, with the newest plan and numbers. | ✅ |
+| U23 | Codex rows that earlier versions added for each plan are merged at launch: the newest numbers, their sessions and a typed label are kept. Business and other emails stay separate. | ✅ |
+| U24 | A Codex cloud task goes to the workspace signed in to now, not the folder's first account. | ✅ |
+| U25 | A 30-day Codex limit is called Monthly, from the logs and live, and has a pace mark. | ✅ |
 
 ### Installing hooks (`HookInstallerTests`)
 | Test | Checks | Result |

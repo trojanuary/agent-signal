@@ -466,7 +466,7 @@ struct ProjectCard: View {
     }
 }
 
-/// Usage for one account: one line per limit window it has (5-hour, Weekly).
+/// Usage for one account: one line per limit window it has (5-hour, Weekly, Monthly).
 struct UsageCard: View {
     @Environment(Store.self) private var store
     let account: Account
@@ -494,7 +494,7 @@ struct UsageCard: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 3) {
                     // How fresh the numbers are (Codex only reports limits when you send a message).
-                    if let asOf = account.usageAsOf, !account.usage.isEmpty {
+                    if let asOf = account.usageAsOf, !account.currentUsage.isEmpty {
                         Text("as of \(asOfText(asOf))")
                             .font(.system(size: 9.5)).foregroundStyle(Theme.secondaryText).lineLimit(1).fixedSize()
                     }
@@ -510,16 +510,16 @@ struct UsageCard: View {
                     .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if account.usage.isEmpty, accessAsk {
+            if account.currentUsage.isEmpty, accessAsk {
                 accessBanner
-            } else if account.usage.isEmpty {
+            } else if account.currentUsage.isEmpty {
                 Text(account.agent == .agy ? "Click ↻ to ask agy (runs agy -p /usage). It also fills in by itself while you use agy in a terminal."
                      : account.agent == .claude ? "No current numbers yet. Click ↻ to fetch them (Settings → Live Claude usage must be on)."
                      : account.usageAsOf == nil ? "No limit data yet." : "No recent use on this login, so no current numbers.")
                     .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(account.usage, id: \.name) { w in
+            ForEach(account.currentUsage, id: \.name) { w in
                 HStack(spacing: 8) {
                     Text(w.name).capsLabel().lineLimit(1).frame(width: 92, alignment: .leading)   // fits "WEEKLY FABLE"
                     ProgressBar(value: w.usedPercent / 100, color: Theme.usageColor(account.agent), pace: w.evenPace())
@@ -683,6 +683,7 @@ struct AgyUsageEditor: View {
         if let value { a.usage.append(UsageWindow(name: window, usedPercent: value, resetsAt: resets)) }
         a.usage.sort { $0.name < $1.name }   // "5-hour" before "Weekly"
         a.usageUpdated = Date()
+        a.usageAsOf = Date()
         store.update(a)
         dismiss()
     }

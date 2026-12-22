@@ -249,7 +249,7 @@ enum Online {
     }
 
     /// Reads the "account/rateLimits/read" answer. Each limit has up to two windows; their
-    /// length names them (300 minutes = "5-hour", 10080 = "Weekly").
+    /// length names them (see Store.codexWindowName).
     static func parseCodexLimits(_ result: Any) -> (windows: [UsageWindow], plan: String)? {
         guard let result = result as? [String: Any], let main = result["rateLimits"] as? [String: Any] else { return nil }
         let byID = result["rateLimitsByLimitId"] as? [String: [String: Any]] ?? [:]
@@ -259,8 +259,7 @@ enum Online {
             let suffix = n == 0 ? "" : " " + ((snapshot["limitName"] as? String) ?? (snapshot["limitId"] as? String) ?? "")
             for key in ["primary", "secondary"] {
                 guard let w = snapshot[key] as? [String: Any], let used = (w["usedPercent"] as? NSNumber)?.doubleValue else { continue }
-                let minutes = (w["windowDurationMins"] as? NSNumber)?.intValue ?? 0
-                let name = minutes == 300 ? "5-hour" : minutes == 10080 ? "Weekly" : minutes > 0 ? "\(minutes / 60)h" : "Limit"
+                let name = Store.codexWindowName(minutes: (w["windowDurationMins"] as? NSNumber)?.intValue ?? 0)
                 windows.append(UsageWindow(name: name + suffix, usedPercent: used,
                                            resetsAt: (w["resetsAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }))
             }

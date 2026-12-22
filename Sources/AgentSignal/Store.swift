@@ -89,7 +89,7 @@ final class Store {
         _ = attentionVersion
         var items: [AttentionItem] = []
         for account in data.accounts {
-            for w in account.usage where w.usedPercent >= 85 {
+            for w in account.currentUsage where w.usedPercent >= 85 {
                 let resets = w.resetsAt.map { "Resets " + $0.formatted(.dateTime.weekday().hour().minute()) } ?? ""
                 items.append(AttentionItem(id: "usage \(account.id) \(w.name) \(w.resetsAt?.timeIntervalSince1970 ?? 0)",
                                            symbol: "gauge.with.dots.needle.100percent",
@@ -744,10 +744,7 @@ final class Store {
                 guard let self, !windows.isEmpty, !plan.isEmpty else { return }
                 let account = self.accountFor(agent: .codex, configDir: home, workspace: "plan:" + plan)
                 guard let i = self.data.accounts.firstIndex(where: { $0.id == account.id }) else { return }
-                self.data.accounts[i].plan = Store.prettyPlan(plan)
-                if ["Personal", "Business"].contains(self.data.accounts[i].label) {
-                    self.data.accounts[i].label = Store.isBusinessPlan(plan) ? "Business" : "Personal"
-                }
+                self.setCodexPlan("plan:" + plan, at: i)
                 self.setUsage(windows, for: account.id)
             }
         }
@@ -823,7 +820,7 @@ final class Store {
 
     /// Adds or updates cloud sessions from a fresh list. Ones that dropped off the list are stopped.
     func syncCloud(_ list: [Online.CloudSession], agent: AgentKind, home: String) {
-        let account = data.accounts.first { $0.agent == agent && $0.configDir == home } ?? accountFor(agent: agent, configDir: home)
+        let account = accountFor(agent: agent, configDir: home)
         let recent = list.filter { Date().timeIntervalSince($0.lastActivity) < 24 * 3600 }
         let bridges = Set(data.sessions.compactMap(\.bridgeID))
         // The Remote Control copy of a session already shown gets no card, but its title is kept:
@@ -1100,19 +1097,19 @@ final class Store {
         save()
     }
 
-    /// Codex accounts are one per workspace (see Account.workspace); the others are one per login folder.
+    /// Codex accounts are one per login and workspace (see isCodexAccount); the others are one per login folder.
     private func accountFor(agent: AgentKind, configDir: String, workspace: String? = nil) -> Account {
-        if let workspace {
-            if let existing = data.accounts.first(where: { $0.agent == agent && $0.workspace == workspace }) { return existing }
-        } else if let existing = data.accounts.first(where: { $0.agent == agent && $0.configDir == configDir }) {
-            return existing
-        }
+        if agent != .codex, let existing = data.accounts.first(where: { $0.agent == agent && $0.configDir == configDir }) { return existing }
         let login = LocalLogin.read(agent: agent, configDir: configDir)
-        // Codex accounts are one per workspace. When the workspace isn't known (a cloud task, or a
-        // second login folder), use the workspace account of the same kind instead of adding a card.
-        if agent == .codex, workspace == nil,
-           let same = data.accounts.first(where: { $0.agent == .codex && $0.workspace != nil && ($0.label == "Business") == login.isBusiness }) {
-            return same
+        if agent == .codex {
+            // When the workspace isn't known (a cloud task, a chat that just started), it's the one signed in to now.
+            let business = workspace.map(Store.isBusinessPlan) ?? login.isBusiness
+            if let i = data.accounts.firstIndex(where: { isCodexAccount($0, business: business, email: login.email ?? "", configDir: configDir) }) {
+                if data.accounts[i].email.isEmpty { data.accounts[i].email = login.email ?? "" }
+                return data.accounts[i]
+            }
+            // Still not known: use an account this folder already has instead of adding a card.
+            if workspace == nil, let near = data.accounts.first(where: { $0.agent == .codex && $0.configDir == configDir }) { return near }
         }
         var account = Account(agent: agent, configDir: configDir)
         account.workspace = workspace
@@ -1120,6 +1117,48 @@ final class Store {
         account.label = login.isBusiness ? "Business" : "Personal"
         data.accounts.append(account)
         return account
+    }
+
+    /// Whether a Codex account is this login's Business or Personal one. The exact plan doesn't
+    /// matter: going from Pro to Free is still the same account. Logins are told apart by email.
+    /// When an email isn't known, a card that already has a plan is taken to be the same login.
+    private func isCodexAccount(_ a: Account, business: Bool, email: String, configDir: String) -> Bool {
+        guard a.agent == .codex, (a.workspace.map(Store.isBusinessPlan) ?? a.isBusiness) == business else { return false }
+        if a.email.isEmpty || email.isEmpty { return a.configDir == configDir || a.workspace != nil }
+        return a.email.lowercased() == email.lowercased()
+    }
+
+    /// Earlier versions added a Codex account for every plan a login had been on. Keeps the one with
+    /// the newest numbers and moves the others' sessions, and a label you typed, over to it.
+    private func mergeCodexAccounts() {
+        let newestFirst = data.accounts.filter { $0.agent == .codex }
+            .sorted { ($0.usageAsOf ?? .distantPast) > ($1.usageAsOf ?? .distantPast) }
+        for account in newestFirst {
+            guard let kept = data.accounts.firstIndex(where: { $0.id == account.id }) else { continue }   // already merged
+            let business = account.workspace.map(Store.isBusinessPlan) ?? account.isBusiness
+            let old = data.accounts.filter {
+                $0.id != account.id && isCodexAccount($0, business: business, email: account.email, configDir: account.configDir)
+            }
+            let defaults = ["Personal", "Business"]
+            if defaults.contains(account.label), let typed = old.first(where: { !defaults.contains($0.label) }) {
+                data.accounts[kept].label = typed.label
+            }
+            let oldIDs = Set(old.map(\.id))
+            for i in data.sessions.indices where data.sessions[i].accountID.map(oldIDs.contains) == true {
+                data.sessions[i].accountID = account.id
+            }
+            data.accounts.removeAll { oldIDs.contains($0.id) }
+        }
+    }
+
+    /// The plan in a Codex account's latest reading. The default label follows it; a label you typed
+    /// yourself (anything else) is left alone.
+    private func setCodexPlan(_ workspace: String, at i: Int) {
+        data.accounts[i].workspace = workspace
+        data.accounts[i].plan = Store.prettyPlan(String(workspace.dropFirst("plan:".count)))
+        if ["Personal", "Business"].contains(data.accounts[i].label) {
+            data.accounts[i].label = Store.isBusinessPlan(workspace) ? "Business" : "Personal"
+        }
     }
 
     /// Adds an account for every agent config folder found on this Mac, so usage shows up
@@ -1146,31 +1185,26 @@ final class Store {
 
     /// Codex writes its rate limits into each session's rollout file as token_count events.
     /// One login can switch workspaces (Personal, Business) in the Codex app, each with its own
-    /// limits, so readings are grouped by the workspace the rollout ran in.
+    /// limits, so the newest reading of each is used. An older plan's readings are not a second account.
     func refreshCodexUsage() {
         for home in codexHomes {
-            var newest: [String: (windows: [UsageWindow], plan: String?, workspace: String?, asOf: Date?)] = [:]
+            var newest: [Bool: (windows: [UsageWindow], plan: String?, workspace: String?, asOf: Date?)] = [:]
             // Opening an old thread in Codex touches its file without new limits, so the newest file
             // isn't always the newest data: read every recent rollout and keep the latest reading by its own time.
             for rollout in recentRollouts(in: home + "/sessions") {
                 guard let reading = cachedCodexLimits(rollout: rollout), let workspace = reading.workspace else { continue }
-                if (reading.asOf ?? .distantPast) > (newest[workspace]?.asOf ?? .distantPast) { newest[workspace] = reading }
+                let business = Store.isBusinessPlan(workspace)
+                if (reading.asOf ?? .distantPast) > (newest[business]?.asOf ?? .distantPast) { newest[business] = reading }
             }
-            for (workspace, reading) in newest {
+            for reading in newest.values {
+                guard let workspace = reading.workspace else { continue }
                 let account = accountFor(agent: .codex, configDir: home, workspace: workspace)
                 guard let i = data.accounts.firstIndex(where: { $0.id == account.id }),
                       (reading.asOf ?? .distantPast) > (data.accounts[i].usageAsOf ?? .distantPast) else { continue }   // live numbers may be newer
                 data.accounts[i].usage = reading.windows
                 data.accounts[i].usageAsOf = reading.asOf
                 data.accounts[i].usageUpdated = Date()
-                if let plan = reading.plan {
-                    data.accounts[i].plan = plan
-                    // The plan Codex reports is the truth about the workspace, so the default label follows it.
-                    // A label you typed yourself (anything else) is left alone.
-                    if ["Personal", "Business"].contains(data.accounts[i].label) {
-                        data.accounts[i].label = Store.isBusinessPlan(plan) ? "Business" : "Personal"
-                    }
-                }
+                setCodexPlan(workspace, at: i)
             }
         }
         save()
@@ -1299,7 +1333,8 @@ final class Store {
     func refreshCodexSessions() {
         for i in data.sessions.indices where data.sessions[i].agent == .codex && data.sessions[i].manual != true {
             let s = data.sessions[i]
-            let home = data.accounts.first { $0.id == s.accountID }?.configDir ?? Paths.home + "/.codex"
+            let known = data.accounts.first { $0.id == s.accountID }
+            let home = known?.configDir ?? Paths.home + "/.codex"
             guard let thread = CodexThreads.thread(id: s.id, home: home) else {
                 if s.runsIn == .codexApp, s.status == .stopped, CodexThreads.hasDatabase(in: home) { data.sessions[i].hidden = true }
                 continue
@@ -1307,7 +1342,9 @@ final class Store {
             if thread.isHelper { data.sessions[i].hidden = true; continue }
             if !thread.title.isEmpty, s.renamed != true, s.title == (s.folder as NSString).lastPathComponent { data.sessions[i].title = thread.title }
             if let workspace = codexWorkspace(transcript: s.transcriptPath),
-               let account = data.accounts.first(where: { $0.agent == .codex && $0.workspace == workspace }) {
+               let account = data.accounts.first(where: {
+                   isCodexAccount($0, business: Store.isBusinessPlan(workspace), email: known?.email ?? "", configDir: home)
+               }) {
                 data.sessions[i].accountID = account.id
             }
             // Only move cards whose project was made automatically from the folder name.
@@ -1350,8 +1387,7 @@ final class Store {
         var windows: [UsageWindow] = []
         for key in ["primary", "secondary"] {
             guard let w = limits[key], let used = w["used_percent"]?.number else { continue }
-            let minutes = w["window_minutes"]?.number ?? 0
-            let name = minutes <= 300 ? "5-hour" : (minutes >= 10080 ? "Weekly" : "\(Int(minutes / 60))-hour")
+            let name = codexWindowName(minutes: Int(w["window_minutes"]?.number ?? 0))
             var resets = w["resets_at"]?.number.map { Date(timeIntervalSince1970: $0) }
             if resets == nil, let seconds = w["resets_in_seconds"]?.number { resets = now.addingTimeInterval(seconds) }
             if let resets, resets < now { continue }
@@ -1362,6 +1398,17 @@ final class Store {
         let asOf = json["timestamp"]?.string.flatMap { ISO8601DateFormatter.withFractions.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
         let rawPlan = limits["plan_type"]?.string
         return (windows, rawPlan.map(prettyPlan), rawPlan.map { "plan:" + $0 }, asOf)
+    }
+
+    /// What a Codex limit is called, from its length. The Free plan has one 30-day limit.
+    nonisolated static func codexWindowName(minutes: Int) -> String {
+        switch minutes {
+        case ...0: "Limit"
+        case ...300: "5-hour"
+        case (28 * 1440)...: "Monthly"
+        case 10080...: "Weekly"
+        default: "\(minutes / 60)-hour"
+        }
     }
 
     /// Business, Team, Enterprise and Edu plans are work accounts; Free, Plus and Pro are personal.
@@ -1528,6 +1575,7 @@ final class Store {
         // Codex accounts used to be one per login folder; now they are one per workspace,
         // found again from Codex's logs. Old-style ones are dropped.
         data.accounts.removeAll { $0.agent == .codex && !($0.workspace ?? "").hasPrefix("plan:") }
+        mergeCodexAccounts()
         // Codex helper threads that ran in "/" got cards before they were skipped.
         data.sessions.removeAll { $0.agent == .codex && $0.folder == "/" }
         // The Claude app's placeholder title briefly replaced the folder name.
