@@ -38,6 +38,7 @@ class AgentSignalTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         TestEnv.reset()
+        UserDefaults.standard.removeObject(forKey: "removedSessions")   // ids of sessions removed for good (see Store.remove)
     }
 
     /// Appends one hook event line to events.jsonl, as the hook helper would.
