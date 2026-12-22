@@ -210,7 +210,7 @@ Attention opens this tab on that card.
 - **↻** asks for fresh numbers right away (it spins while it works).
 - **Codex** gets one card per workspace, because one Codex login can switch between Personal and
   Business, and each has its own limits. The small label next to the name (Pro, Business) is
-  the plan.
+  the plan. Changing plans updates the card; it doesn't add another one.
 - **Allow usage access.** A card whose check is off shows *"Antigravity: Allow usage access to
   show this agent's limits."* **Allow…** opens **Show agent usage?**, which says what the check does
   and its risk, with **Allow** and **Don't allow**. Live Claude and Codex usage are on unless you

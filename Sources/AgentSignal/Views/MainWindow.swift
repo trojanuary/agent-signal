@@ -338,7 +338,7 @@ struct MainWindow: View {
 
     /// The fullest limit of any account, shown next to the folded title.
     private var highestUsage: (Account, UsageWindow)? {
-        store.usageAccounts.flatMap { a in a.usage.map { (a, $0) } }.max { $0.1.usedPercent < $1.1.usedPercent }
+        store.usageAccounts.flatMap { a in a.currentUsage.map { (a, $0) } }.max { $0.1.usedPercent < $1.1.usedPercent }
     }
 
     // MARK: Toolbar

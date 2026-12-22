@@ -444,13 +444,15 @@ final class PipelineTests: AgentSignalTestCase {
         defer { UserDefaults.standard.removeObject(forKey: "hiddenAttention") }
         let store = Store(live: false)
         var account = Account(agent: .codex, configDir: "/x")
-        account.usage = [UsageWindow(name: "Weekly", usedPercent: 100, resetsAt: Date(timeIntervalSince1970: 1000))]
+        account.usage = [UsageWindow(name: "Weekly", usedPercent: 100, resetsAt: Date().addingTimeInterval(1000))]
         store.data.accounts = [account]
         let item = store.attention.first { $0.text.contains("Weekly 100%") }!
         store.hideAttention(item)
         XCTAssertFalse(store.attention.contains { $0.text.contains("Weekly 100%") })
-        store.data.accounts[0].usage[0].resetsAt = Date(timeIntervalSince1970: 2000)   // a new window
+        store.data.accounts[0].usage[0].resetsAt = Date().addingTimeInterval(2000)   // a new window
         XCTAssertTrue(store.attention.contains { $0.text.contains("Weekly 100%") }, "a new window brings it back")
+        store.data.accounts[0].usage[0].resetsAt = Date().addingTimeInterval(-60)
+        XCTAssertFalse(store.attention.contains { $0.text.contains("Weekly 100%") }, "a limit that has reset is no longer an alert")
     }
 
     func test_P24_anExpiredCodexLoginIsNotAlsoAskedToApproveHooks() throws {
