@@ -103,9 +103,8 @@ final class StatusTests: AgentSignalTestCase {
         defer { UserDefaults.standard.removeObject(forKey: "hiddenAttention") }
         let store = Store(live: false)
         let reset = Date().addingTimeInterval(86400)
-        func limit(resets: Date) {
-            store.data.accounts = [Account(agent: .codex, configDir: "/c", usage: [UsageWindow(name: "Weekly", usedPercent: 93, resetsAt: resets)])]
-        }
+        store.data.accounts = [Account(agent: .codex, configDir: "/c")]
+        func limit(resets: Date) { store.data.accounts[0].usage = [UsageWindow(name: "Weekly", usedPercent: 93, resetsAt: resets)] }
         func shows(_ prefix: String) -> Bool { store.attention.contains { $0.id.hasPrefix(prefix) } }
 
         // A limit: the reset time read a few minutes off doesn't bring it back; the next window does.
