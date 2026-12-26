@@ -155,6 +155,14 @@ extension Color {
     }
 }
 
+/// A server's name without its domain ("login1.cluster.edu" is "login1"), at most 22 characters. Addresses stay whole.
+func shortMachine(_ name: String) -> String {
+    let parts = name.split(separator: ".")
+    let isHostname = parts.count > 1 && !name.contains(" ") && Int(parts.last!) == nil
+    let short = isHostname ? String(parts[0]) : name
+    return short.count > 22 ? short.prefix(21) + "…" : short
+}
+
 /// "4m", "2h", "3d"
 func shortAge(_ date: Date) -> String {
     let s = Int(Date().timeIntervalSince(date))

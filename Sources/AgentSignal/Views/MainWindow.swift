@@ -260,7 +260,11 @@ struct MainWindow: View {
                     .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
             }
                 .width(min: 100, ideal: 200).customizationID("folder")
-            TableColumn("Last activity", value: \.lastActivity) { s in Text(shortAge(s.lastActivity) == "now" ? "now" : "\(shortAge(s.lastActivity)) ago").foregroundStyle(.secondary) }
+            TableColumn("Last activity", value: \.lastActivity) { s in
+                TimelineView(.periodic(from: .now, by: 20)) { _ in
+                    Text(shortAge(s.lastActivity) == "now" ? "now" : "\(shortAge(s.lastActivity)) ago").foregroundStyle(.secondary)
+                }
+            }
                 .width(min: 70, ideal: 80).customizationID("activity")
         } rows: {
             ForEach(groups) { group in

@@ -50,8 +50,13 @@ enum HookCLI {
         let agentProcess = findAgentProcess(named: agent == .agy ? "agy" : agent.rawValue)
 
         // Keep the queue useful while the app is closed without retaining tool results or raw prompts.
-        let fields = ["session_id", "conversationId", "cwd", "workspacePaths", "transcript_path", "transcriptPath", "notification_type"]
+        let fields = ["session_id", "conversationId", "cwd", "workspacePaths", "transcript_path", "transcriptPath", "notification_type", "source"]
         var queued = payload.filter { fields.contains($0.key) }
+        // Read here, not in the app: macOS would ask before letting the app look into Documents or Desktop.
+        if let repo = GitRepo(folder: payload["cwd"]?.string ?? "") {
+            queued["git_root"] = .string(repo.root)
+            queued["git_repo"] = repo.name.map { .string($0) }
+        }
         if ["UserPromptSubmit", "PreInvocation"].contains(eventName) {
             let keys = ["prompt", "user_prompt", "userPrompt", "userMessage", "user_message"]
             if let raw = keys.lazy.compactMap({ payload[$0]?.string }).first, let ask = ClaudeApp.ask(in: raw) {
@@ -122,7 +127,8 @@ enum HookCLI {
         let stdin = Pipe()
         process.standardInput = stdin
         try? process.run()
-        stdin.fileHandleForWriting.write(input)
+        stdin.fileHandleForWriting.noSigPipe()   // a command that ignores its input closes it early
+        try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
         process.waitUntilExit()
     }

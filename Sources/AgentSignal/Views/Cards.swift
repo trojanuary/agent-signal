@@ -230,7 +230,8 @@ struct StatusLabel: View {
         HStack(spacing: 4) {
             Image(systemName: Theme.symbol(for: session.status)).font(.system(size: 7))
                 .symbolEffect(.pulse, isActive: pill && session.status == .working)
-            Text(text)
+            // Redrawn by itself, so the time keeps counting while the window stays open.
+            TimelineView(.periodic(from: .now, by: 20)) { _ in Text(text) }
         }
         .font(.system(size: 11, weight: pill ? .medium : .regular))
         .foregroundStyle(color)
@@ -258,8 +259,8 @@ struct PlaceChips: View {
     let folder: String
     var body: some View {
         HStack(spacing: 6) {
-            chip(symbol: machineSymbol(machine), text: machine, help: "Machine: \(machine)")
-                .fixedSize()   // machine names are short: show them whole, the folder gets the rest
+            chip(symbol: machineSymbol(machine), text: shortMachine(machine), help: "Machine: \(machine)")
+                .fixedSize()   // short by now: show it whole, the folder gets the rest
             // Just the folder's name; the full path shows on hover. No folder (cloud sessions), no chip.
             if !folder.isEmpty {
                 chip(symbol: "folder", text: (folder as NSString).lastPathComponent, help: "\(machine): \(tildePath(folder))")

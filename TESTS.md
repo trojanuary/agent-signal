@@ -51,7 +51,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | P14 | A data file saved by an older version still loads. | ✅ |
 | P15 | A Codex session with no terminal and no app id is treated as the Codex app, so Open brings the Codex app forward. | ✅ |
 | P16 | Codex app chats started without a project all go in one "Codex chats" project; Codex's own helper threads (in "/") get no card. | ✅ |
-| P17 | A hidden session leaves the lists and comes back by itself when the agent is active in it again. | ✅ |
+| P17 | A hidden session leaves the lists and comes back by itself when you send it a new request. | ✅ |
 | P18 | Hiding a project hides its sessions. | ✅ |
 | P19 | A session tracked by hand keeps the machine and status you set; only you change it. | ✅ |
 | P20 | A Working session stays Working however long it's quiet; only a real signal (an event, the process ending, the agent's own list) changes it. | ✅ |
@@ -166,6 +166,19 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | A14 | A card you mark finished (✓) or stopped (■) stays that way when the Claude app or the cloud still reports it as before. It follows them again once the session does something new there: another status, or a new note on where it stands. A newer activity time alone doesn't count. | ⏳ |
 | A15 | A cloud card you hide stays hidden until the session does something new (the cloud's activity time moving on isn't enough), and one you remove for good isn't added again by the cloud or the Claude app. | ⏳ |
 | A16 | What you removed or hid survives reinstalling and updating: it is all kept in data.json (lists earlier versions kept in the app's settings move there). Removing a project keeps its cards and the project away, and a hidden card stays hidden when another card replaces it under a new id. | ⏳ |
+
+### Things stay as you left them (`StayPutTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| Y01–Y10 | Removed and hidden cards, projects, accounts and alerts stay away: when Claude says it is idle, when you close the terminal, when opencode still lists the session, and when a reset time differs by a fraction of a second. A status you set or a session you track by hand keeps its status. | ✅ |
+| Y11–Y20 | Statuses and times are true: nothing stays Working after a day away or after it was deleted in the Claude app, Esc on a permission prompt clears Needs you, `/compact` changes nothing, a permission card keeps its command and buttons, a second question wakes a snoozed card, times are when it happened, and a question in a hidden project shows. | ✅ |
+| Y21, Y22, Y37 | Claude's Weekly Fable line survives a status line update, and an idle terminal's old numbers don't replace newer ones; a new window does. | ✅ |
+| Y23–Y27, Y38 | One project per repo: after a rename, in another letter case, from the cloud and this Mac, and in a worktree. Two owners' repos of the same name stay apart. | ✅ |
+| Y28–Y30 | A damaged event, events left by a crash, and a value this version doesn't know each lose nothing else. | ✅ |
+| Y31–Y35 | What brings things back: a new request, a card that needs you, the next turn, and adding a removed account by hand. | ✅ |
+| Y36 | A turn that ended on an error still needs you, though Claude Code is idle. | ✅ |
+| Y39 | Long machine names are shortened on cards; addresses stay whole. | ✅ |
+| Y40 | Codex installed with npm finds `node`, also when the app is opened from Finder. | ✅ |
 
 ### Cloud sessions (`CloudTests`)
 None of these go online. They check how the answers are read and shown.
