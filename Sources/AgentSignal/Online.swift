@@ -80,11 +80,13 @@ enum Online {
     /// one can still be asked for by its id, which the Claude app keeps on this Mac (see
     /// ClaudeApp.projectSpaces). Same login, headers and limits as the list. `done` runs once per thread found.
     @MainActor
-    static func fetchClaudeProjectThreads(ids: [String], now: Bool = false, done: @escaping @MainActor (CloudSession) -> Void) {
+    static func fetchClaudeProjectThreads(ids: [String], now: Bool = false, deleted: @escaping @MainActor (String) -> Void,
+                                          done: @escaping @MainActor (CloudSession) -> Void) {
         guard !ids.isEmpty, tooSoon("claudeThreads", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
         for id in ids {
             guard let url = URL(string: claudeSessionURL + id) else { continue }
-            get(claudeRequest(url, token: token), name: "claudeThreads") { json, _ in
+            get(claudeRequest(url, token: token), name: "claudeThreads") { json, status in
+                if status == 404 { deleted(id) }
                 // The answer is one session, wrapped in "response_shape".
                 let item = (json as? [String: Any]).map { $0["response_shape"] ?? $0 }
                 guard let item, var thread = parseClaudeCloudSessions([item]).first else { return }
@@ -150,14 +152,27 @@ enum Online {
     /// Where the Codex CLI usually is. The app's own copy comes first.
     /// With a fake home (tests), only the fake home's ~/.local/bin/codex counts.
     static var codexCLI: String? {
+        // npm under nvm: one folder for each version of Node, newest first.
+        let versions = Paths.home + "/.nvm/versions/node"
+        let nvm = ((try? FileManager.default.contentsOfDirectory(atPath: versions)) ?? [])
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            .map { "\(versions)/\($0)/bin/codex" }
         let places = Paths.homeIsFake ? [Paths.home + "/.local/bin/codex"]
             : ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-               Paths.home + "/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+               Paths.home + "/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"] + nvm
         return places.first { path in
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
                 && FileManager.default.isExecutableFile(atPath: path)
         }
+    }
+
+    /// Installed with npm, `codex` is a script that needs `node`. An app opened from Finder only gets the
+    /// system's own folders to look in, so add codex's own folder (nvm keeps node there) and Homebrew's.
+    static func codexEnvironment(cli: String, home: String) -> [String: String] {
+        let system = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        let path = [(cli as NSString).deletingLastPathComponent, system, "/opt/homebrew/bin", "/usr/local/bin"].joined(separator: ":")
+        return ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home, "PATH": path]) { $1 }
     }
 
     /// Runs `codex cloud list --json` for one Codex login folder and hands back its tasks.
@@ -169,11 +184,12 @@ enum Online {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
             process.arguments = ["cloud", "list", "--json", "--limit", "20"]
-            process.environment = ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home]) { $1 }
+            process.environment = codexEnvironment(cli: cli, home: home)
             let output = Pipe(), errors = Pipe()
             process.standardOutput = output
             process.standardError = errors
             guard (try? process.run()) != nil else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30) { if process.isRunning { process.terminate() } }
             let data = output.fileHandleForReading.readDataToEndOfFile()
             let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).lowercased()
             process.waitUntilExit()
@@ -209,13 +225,15 @@ enum Online {
     /// initialize, then the read-only "account/rateLimits/read", then closes it. `done` gets the
     /// windows and the plan (e.g. "self_serve_business_prolite"), or nothing if it didn't answer.
     @MainActor
-    static func fetchCodexLimits(home: String, now: Bool = false, done: @escaping @MainActor ([UsageWindow], String) -> Void) {
+    /// `needsNode` says whether Codex couldn't start because its `node` is missing.
+    static func fetchCodexLimits(home: String, now: Bool = false, needsNode: @escaping @MainActor (Bool) -> Void = { _ in },
+                                 done: @escaping @MainActor ([UsageWindow], String) -> Void) {
         guard tooSoon("codexLimits " + home, every: now ? 30 : 10 * 60) == false, let cli = codexCLI else { return }
         DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
             process.arguments = ["app-server"]
-            process.environment = ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home]) { $1 }
+            process.environment = codexEnvironment(cli: cli, home: home)
             let input = Pipe(), output = Pipe()
             process.standardInput = input
             process.standardOutput = output
@@ -227,7 +245,8 @@ enum Online {
                 #"{"method":"initialized","params":{}}"#,
                 #"{"method":"account/rateLimits/read","id":1,"params":{"excludeResetCreditDetails":true}}"#,
             ]
-            input.fileHandleForWriting.write(Data((requests.joined(separator: "\n") + "\n").utf8))
+            input.fileHandleForWriting.noSigPipe()   // it may have quit already
+            try? input.fileHandleForWriting.write(contentsOf: Data((requests.joined(separator: "\n") + "\n").utf8))
 
             // Read lines until the answer to id 1 (it may send other notices first).
             var buffer = Data(), answer: [String: Any]?
@@ -243,6 +262,8 @@ enum Online {
             }
             try? input.fileHandleForWriting.close()
             process.waitUntilExit()
+            let missing = process.terminationStatus == 127   // env: node: No such file or directory
+            Task { @MainActor in needsNode(missing) }
             guard let result = answer?["result"], let parsed = parseCodexLimits(result) else { return }
             Task { @MainActor in done(parsed.windows, parsed.plan) }
         }

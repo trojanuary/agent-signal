@@ -31,9 +31,9 @@ enum LiveCheck {
         for (index, home) in HookInstaller.codexHomes.enumerated() {
             let name = "login \(index + 1)"
             wait("Codex live usage, \(name)") { finish in
-                Online.fetchCodexLimits(home: home, now: true) { windows, plan in
+                Online.fetchCodexLimits(home: home, now: true, done: { windows, plan in
                     finish(!windows.isEmpty, "\(windows.count) usage windows, plan \(Store.prettyPlan(plan))")
-                }
+                })
             }
             wait("Codex cloud tasks, \(name)") { finish in
                 Online.fetchCodexCloudTasks(home: home, now: true) { tasks, signInNeeded in

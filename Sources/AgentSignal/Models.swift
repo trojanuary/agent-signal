@@ -106,9 +106,19 @@ struct Project: Codable, Identifiable, Hashable {
     /// A Claude app project (it runs on Anthropic's servers). The app keeps only its name on
     /// this Mac, so it has no live status; sessions it starts on this Mac join it.
     var claudeProject: Bool?
+    /// The GitHub repo its sessions work in ("owner/name"), when known. Tells two repos of the same name apart.
+    var repo: String?
+    /// The name it was found under, kept when you rename it, so new sessions still find it.
+    var originalName: String?
     /// Its place in the project lists once you have dragged projects into your own order.
     /// Projects without one (new ones) follow, A to Z.
     var order: Int?
+
+    /// Whether sessions of a repo, Claude app project or Codex project called `name` belong here.
+    func matches(_ name: String, repo other: String? = nil) -> Bool {
+        if let repo, let other { return repo.lowercased() == other.lowercased() }
+        return [self.name, originalName].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
+    }
 }
 
 struct Session: Codable, Identifiable, Hashable {
@@ -151,6 +161,8 @@ struct Session: Codable, Identifiable, Hashable {
     var transcriptPath: String?
     /// The question or permission the agent is waiting on, shown in the popover.
     var waitingFor: String?
+    /// The turn ended on an error, so the agent is idle but the card still needs you.
+    var endedOnError: Bool?
     /// Set while a permission hook is waiting for Allow/Deny from the app.
     var pendingDecisionID: String?
     var note: String = ""
@@ -171,6 +183,9 @@ struct UsageWindow: Codable, Hashable {
     var name: String          // "5-hour", "Weekly" or "Monthly"
     var usedPercent: Double
     var resetsAt: Date?
+
+    /// The reset time to the nearest minute. Two answers about one window can differ by a fraction of a second.
+    var resetMinute: Double { ((resetsAt?.timeIntervalSince1970 ?? 0) / 60).rounded() * 60 }
 
     /// How long the window lasts, from its name ("5-hour", "Weekly", "Weekly Fable", "Monthly"). Nil for others.
     var length: TimeInterval? {
@@ -233,6 +248,25 @@ struct AppData: Codable, Equatable {
     var removedSessions: [String]?
     /// Claude app project entries already seen, so only new ones add a card (see Store.syncClaudeProjects).
     var knownClaudeProjects: [String]?
+    /// Accounts you removed, so their usage cards don't come back (see Store.accountFor).
+    var removedAccounts: [Account]?
+}
+
+extension AppData {
+    /// Leaves out a session, project or account this version can't read, instead of losing the whole list.
+    init(from decoder: Decoder) throws {
+        struct Readable<T: Decodable>: Decodable {
+            let value: T?
+            init(from decoder: Decoder) { value = try? T(from: decoder) }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try c.decode([Readable<Project>].self, forKey: .projects).compactMap(\.value)
+        sessions = try c.decode([Readable<Session>].self, forKey: .sessions).compactMap(\.value)
+        accounts = try c.decode([Readable<Account>].self, forKey: .accounts).compactMap(\.value)
+        removedSessions = try c.decodeIfPresent([String].self, forKey: .removedSessions)
+        knownClaudeProjects = try c.decodeIfPresent([String].self, forKey: .knownClaudeProjects)
+        removedAccounts = try c.decodeIfPresent([Account].self, forKey: .removedAccounts)
+    }
 }
 
 /// One line written by the hook helper (see HookCLI.swift) into events.jsonl.

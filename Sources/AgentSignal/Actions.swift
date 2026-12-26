@@ -8,37 +8,12 @@ enum Actions {
 
     static func open(_ session: Session) {
         if let tty = session.tty, !validTTY(tty) { return }
+        if let tty = session.tty, openTmux(pane: tty) { return }
         switch session.runsIn {
         case .terminal where session.tty != nil:
-            runAppleScript("""
-            tell application "Terminal"
-                repeat with w in windows
-                    repeat with t in tabs of w
-                        if tty of t is "\(session.tty!)" then
-                            set selected of t to true
-                            set index of w to 1
-                        end if
-                    end repeat
-                end repeat
-                activate
-            end tell
-            """)
+            focusTerminal(tty: session.tty!)
         case .iterm where session.tty != nil:
-            runAppleScript("""
-            tell application "iTerm2"
-                repeat with w in windows
-                    repeat with t in tabs of w
-                        repeat with s in sessions of t
-                            if tty of s is "\(session.tty!)" then
-                                select t
-                                select w
-                            end if
-                        end repeat
-                    end repeat
-                end repeat
-                activate
-            end tell
-            """)
+            focusITerm(tty: session.tty!)
         case .ghostty:
             if !focusGhostty(tty: session.tty) { activate(bundleID: "com.mitchellh.ghostty") }
         case .cloud:
@@ -68,6 +43,29 @@ enum Actions {
                 }
             }
         }
+    }
+
+    /// A session in tmux: its tty is a tmux pane, not a terminal tab. Shows that pane, then the tab tmux
+    /// is open in, or a new one if it isn't open anywhere. False when the tty isn't a tmux pane.
+    private static func openTmux(pane tty: String) -> Bool {
+        guard let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"].first(where: FileManager.default.isExecutableFile) else { return false }
+        let panes = output(tmux, ["list-panes", "-a", "-F", "#{pane_tty} #{pane_id} #{session_id}"]).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+        guard let pane = panes.first(where: { $0.count == 3 && $0[0] == tty }) else { return false }
+        _ = output(tmux, ["select-window", "-t", pane[1], ";", "select-pane", "-t", pane[1]])
+
+        let clients = output(tmux, ["list-clients", "-t", pane[2], "-F", "#{client_tty} #{client_pid}"]).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+        guard let client = clients.first(where: { $0.count == 2 && validTTY($0[0]) }), let pid = Int32(client[1]), let app = hostApp(ofPID: pid) else {
+            runInTerminal("\(shellQuote(tmux)) attach -t \(shellQuote(pane[2]))", folder: Paths.home, account: nil)
+            return true
+        }
+        switch app.bundleIdentifier {
+        case "com.apple.Terminal": focusTerminal(tty: client[0])
+        case "com.googlecode.iterm2": focusITerm(tty: client[0])
+        case "com.mitchellh.ghostty" where focusGhostty(tty: client[0]): break
+        case let id?: activate(bundleID: id)
+        case nil: break
+        }
+        return true
     }
 
     static func reveal(folder: String) {
@@ -142,6 +140,40 @@ enum Actions {
         run("/usr/bin/open", ["-b", bundleID])
     }
 
+    private static func focusTerminal(tty: String) {
+        runAppleScript("""
+        tell application "Terminal"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    if tty of t is "\(tty)" then
+                        set selected of t to true
+                        set index of w to 1
+                    end if
+                end repeat
+            end repeat
+            activate
+        end tell
+        """)
+    }
+
+    private static func focusITerm(tty: String) {
+        runAppleScript("""
+        tell application "iTerm2"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    repeat with s in sessions of t
+                        if tty of s is "\(tty)" then
+                            select t
+                            select w
+                        end if
+                    end repeat
+                end repeat
+            end repeat
+            activate
+        end tell
+        """)
+    }
+
     /// Ghostty 1.3+ can be scripted: focus the tab whose terminal is the session's tty
     /// (e.g. /dev/ttys003). Returns false on older Ghostty or when no tab matches.
     static func focusGhostty(tty: String?) -> Bool {
@@ -165,13 +197,15 @@ enum Actions {
         // Processes working in the session's folder first.
         let inFolder = pids.filter { cwd(of: $0) == folder }
         let ordered = onlyInFolder ? inFolder : inFolder + pids.filter { !inFolder.contains($0) }
-        for pid in ordered {
-            var current = pid
-            while current > 1 {
-                if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular { return app }
-                guard let parent = Int32(output("/bin/ps", ["-o", "ppid=", "-p", "\(current)"]).trimmingCharacters(in: .whitespacesAndNewlines)) else { break }
-                current = parent
-            }
+        return ordered.lazy.compactMap(hostApp(ofPID:)).first
+    }
+
+    private static func hostApp(ofPID pid: Int32) -> NSRunningApplication? {
+        var current = pid
+        while current > 1 {
+            if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular { return app }
+            guard let parent = Int32(output("/bin/ps", ["-o", "ppid=", "-p", "\(current)"]).trimmingCharacters(in: .whitespacesAndNewlines)) else { break }
+            current = parent
         }
         return nil
     }

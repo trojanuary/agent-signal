@@ -71,6 +71,8 @@ final class Store {
     var signInNeeded: Set<String> = []
     /// Claude Code's sign-in has run out, so live Claude usage can't update until `claude` runs once.
     var claudeSignInExpired = false
+    /// Codex was installed with npm and its `node` can't be found, so it can't start.
+    var codexNeedsNode = false
 
     // MARK: Attention: everything that needs you, besides sessions
 
@@ -92,7 +94,7 @@ final class Store {
         for account in data.accounts {
             for w in account.currentUsage where w.usedPercent >= 85 {
                 let resets = w.resetsAt.map { "Resets " + $0.formatted(.dateTime.weekday().hour().minute()) } ?? ""
-                items.append(AttentionItem(id: "usage \(account.id) \(w.name) \(w.resetsAt?.timeIntervalSince1970 ?? 0)",
+                items.append(AttentionItem(id: "usage \(account.id) \(w.name) \(w.resetMinute)",
                                            symbol: "gauge.with.dots.needle.100percent",
                                            text: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
                                            action: .usage(account.id)))
@@ -113,6 +115,12 @@ final class Store {
             items.append(AttentionItem(id: "claude sign-in", symbol: "person.crop.circle.badge.exclamationmark",
                                        text: "Claude Code's sign-in has expired",
                                        detail: "Run claude once in Terminal, then refresh. Click to copy: claude", action: .copy("claude")))
+        }
+        if codexNeedsNode {
+            items.append(AttentionItem(id: "codex needs node", symbol: "exclamationmark.triangle",
+                                       text: "Codex limits and cloud tasks can't update",
+                                       detail: "Codex needs Node.js, and AgentSignal can't find it. Click to copy: brew install node",
+                                       action: .copy("brew install node")))
         }
         for home in signInNeeded.sorted() {
             let short = home.replacingOccurrences(of: Paths.home, with: "~")
@@ -184,7 +192,7 @@ final class Store {
         for account in usageAccounts {
             for w in account.usage {
                 guard let resets = w.resetsAt, resets > now else { continue }
-                let key = "\(account.id) \(w.name) \(Int(resets.timeIntervalSince1970))"
+                let key = "\(account.id) \(w.name) \(Int(w.resetMinute))"
                 let resetText = "Resets \(resets.formatted(.dateTime.weekday().hour().minute()))."
                 if w.usedPercent >= 85 {
                     guard !sent.contains("full " + key) else { continue }
@@ -280,21 +288,47 @@ final class Store {
     }
 
     func update(_ project: Project) {
-        if let i = data.projects.firstIndex(where: { $0.id == project.id }) { data.projects[i] = project }
-        else { data.projects.append(project) }
+        if let i = data.projects.firstIndex(where: { $0.id == project.id }) {
+            let before = data.projects[i]
+            data.projects[i] = project
+            if project.name != before.name, before.originalName == nil { data.projects[i].originalName = before.name }
+        } else { data.projects.append(project) }
         save()
     }
 
     func update(_ account: Account) {
         if let i = data.accounts.firstIndex(where: { $0.id == account.id }) { data.accounts[i] = account }
-        else { data.accounts.append(account) }
+        else {   // added by hand, maybe one you removed before
+            data.accounts.append(account)
+            data.removedAccounts?.removeAll { $0.agent == account.agent && $0.configDir == account.configDir }
+        }
         save()
     }
 
-    /// Hiding only takes it off the lists; it comes back by itself when the agent does something there.
+    // MARK: Hiding and removing
+    //
+    // What brings a card back, for every agent: one you removed returns when you send that session a
+    // new request, one you hid also when it needs you (see apply). For cloud, Claude app and opencode
+    // sessions only their list says so: a new turn there counts as your new request (see follow).
+
+    /// Sessions you hid or removed in the middle of a turn. opencode and Antigravity report every step
+    /// of a turn like a new request, so their reports only count again once that turn has ended.
+    private var putAwayMidTurn: Set<Session.ID> = []
+
+    private func putAway(_ sessions: [Session]) {
+        let busy = sessions.filter { [.opencode, .agy].contains($0.agent) && [.starting, .working, .needsYou].contains($0.status) }
+        putAwayMidTurn.formUnion(busy.map(\.id))
+    }
+
+    /// Whether this event is you sending the session something new.
+    private func isNewRequest(_ event: HookEvent, session id: Session.ID) -> Bool {
+        ["UserPromptSubmit", "PreInvocation"].contains(event.event) && !putAwayMidTurn.contains(id)
+    }
+
+    /// Hiding only takes it off the lists.
     func setHidden(_ session: Session, _ hidden: Bool) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
-        if hidden { dismiss(&data.sessions[i]) }
+        if hidden { putAway([data.sessions[i]]); dismiss(&data.sessions[i]) }
         data.sessions[i].hidden = hidden ? true : nil
         save()
     }
@@ -307,6 +341,7 @@ final class Store {
 
     func setHidden(_ project: Project, _ hidden: Bool) {
         guard let i = data.projects.firstIndex(where: { $0.id == project.id }) else { return }
+        if hidden { putAway(data.sessions.filter { $0.projectID == project.id }) }
         data.projects[i].hidden = hidden ? true : nil
         save()
     }
@@ -320,6 +355,7 @@ final class Store {
     /// Removed for good: the Claude app's and the cloud's lists still have it, so its id is kept
     /// (the newest 2000) and they don't add it again (see wasRemoved).
     func remove(_ session: Session) {
+        putAway([session])
         data.sessions.removeAll { $0.id == session.id }
         rememberRemoved([session.id])
         save()
@@ -328,11 +364,18 @@ final class Store {
     private func rememberRemoved(_ ids: [String]) {
         data.removedSessions = Array(((data.removedSessions ?? []) + ids).suffix(2000))
     }
-    func remove(_ account: Account) { data.accounts.removeAll { $0.id == account.id }; save() }
+    /// Its usage card stays away until you add the account again (Add Account).
+    func remove(_ account: Account) {
+        data.accounts.removeAll { $0.id == account.id }
+        data.removedAccounts = (data.removedAccounts ?? []) + [account]
+        save()
+    }
 
     /// Its sessions are remembered as removed too, or the next sync would add them, and the project, back.
     func remove(_ project: Project) {
-        rememberRemoved(data.sessions.filter { $0.projectID == project.id }.map(\.id))
+        let removed = data.sessions.filter { $0.projectID == project.id }
+        putAway(removed)
+        rememberRemoved(removed.map(\.id))
         data.projects.removeAll { $0.id == project.id }
         data.sessions.removeAll { $0.projectID == project.id }
         save()
@@ -354,7 +397,7 @@ final class Store {
     func setStatus(_ session: Session, _ status: SessionStatus) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
         dismiss(&data.sessions[i])
-        setStatus(&data.sessions[i], status, notify: false)   // you did it yourself, so no pop-up
+        changeStatus(at: i, status, notify: false)   // you did it yourself, so no pop-up
         data.sessions[i].lastActivity = Date()
         save()
     }
@@ -390,6 +433,7 @@ final class Store {
         if tick % 3 == 0 { syncOpenCode() }
         if tick % 5 == 0 { syncClaudeApp(); nameClaudeSessions() }
         if tick % 3600 == 0 { checkSignInEnds(); if Store.setupDone { askForNotifications() }; remindAboutStopped() }
+        if tick % 60 == 5 { settleOldClaudeAppCards() }
         if tick % 60 == 0 { syncClaudeProjects(); checkLimitAlerts() }
         if tick % 10 == 0 { expireSnoozes() }
         if tick % 60 == 0 { refreshCodexUsage(); refreshCodexSessions(); readClaudeCachedUsage(); fetchLiveClaudeUsage(); fetchLiveCodexUsage(); fetchCloudSessions() }
@@ -402,7 +446,7 @@ final class Store {
         for i in data.sessions.indices where data.sessions[i].status != .stopped {
             guard let pid = data.sessions[i].pid else { continue }
             if !Store.isRunning(pid, lastHeardFrom: data.sessions[i].lastActivity) {
-                setStatus(&data.sessions[i], .stopped)
+                changeStatus(at: i, .stopped)
                 data.sessions[i].pendingDecisionID = nil
                 changed = true
             }
@@ -437,8 +481,8 @@ final class Store {
         // A session opencode no longer lists (deleted, or older than a day) is stopped.
         let listed = Set(rows.map(\.id))
         for i in data.sessions.indices where data.sessions[i].agent == .opencode && data.sessions[i].status != .stopped
-            && !listed.contains(data.sessions[i].id) {
-            setStatus(&data.sessions[i], .stopped)
+            && data.sessions[i].manual != true && !listed.contains(data.sessions[i].id) {
+            changeStatus(at: i, .stopped)
             changed = true
         }
         guard !rows.isEmpty else { if changed { save() }; return }
@@ -450,18 +494,19 @@ final class Store {
             if status == .working, data.sessions.first(where: { $0.id == row.id })?.status == .needsYou { status = .needsYou }
             let lastActivity = row.updated ?? row.created
             if let i = data.sessions.firstIndex(where: { $0.id == row.id }) {
-                guard data.sessions[i].status != status || data.sessions[i].lastActivity != lastActivity else { continue }
-                if data.sessions[i].status != status { setStatus(&data.sessions[i], status) }
-                data.sessions[i].lastActivity = lastActivity
+                var s = data.sessions[i]
+                follow(&s, status: status, report: "", lastActivity: lastActivity)
+                guard s != data.sessions[i] else { continue }
+                data.sessions[i] = s
             } else {
                 // Don't add old, finished sessions on first sight; only ones you're actually using.
-                guard status != .stopped else { continue }
+                guard status != .stopped, !wasRemoved(row.id) else { continue }
                 var s = Session(id: row.id, agent: .opencode, accountID: account.id, machine: machineName,
                                 folder: row.directory, title: row.title.isEmpty ? (row.directory as NSString).lastPathComponent : row.title,
                                 started: row.created)
                 s.projectID = projectFor(folder: row.directory).id
                 s.lastActivity = lastActivity
-                setStatus(&s, status)
+                setStatus(&s, status, at: lastActivity)
                 data.sessions.append(s)
             }
             changed = true
@@ -479,7 +524,7 @@ final class Store {
         guard !spaces.isEmpty else { return }
         let known = data.knownClaudeProjects.map(Set.init) ?? Set(spaces.dropLast(5).map(\.id))
         for space in spaces where !known.contains(space.id) {
-            var project = data.projects.first(where: { $0.name == space.name }) ?? Project(name: space.name)
+            var project = projectNamed(space.name) ?? Project(name: space.name)
             project.claudeProject = true
             project.hidden = nil
             update(project)
@@ -548,14 +593,18 @@ final class Store {
 
             // Sent to the background: the work goes on in the job's own session, so this card is a leftover.
             if let job = r.parkedJobId, data.sessions.contains(where: { $0.id.hasPrefix(job) && $0.id != r.sessionId }) {
-                if data.sessions[i].status != .stopped { setStatus(&data.sessions[i], .stopped, notify: false) }
+                if data.sessions[i].status != .stopped { changeStatus(at: i, .stopped, notify: false) }
                 data.sessions[i].hidden = true
             }
-            // Stopping a turn with Esc sends no Stop hook, so the card stayed Working. Claude Code
-            // itself says it is idle again.
-            if data.sessions[i].status == .working, r.status == "idle",
-               let at = r.statusUpdatedAt, Date(timeIntervalSince1970: at / 1000) > data.sessions[i].statusSince {
-                setStatus(&data.sessions[i], .finished)
+            // Pressing Esc, during a turn or on a permission prompt, sends no hook event, so the card stayed
+            // as it was. Claude Code itself says it is idle again. A turn that ended on an error is idle
+            // too, but still needs you; a session you just opened is idle, but still Starting.
+            let s = data.sessions[i]
+            let couldBeStuck = s.status == .working || (s.status == .needsYou && s.endedOnError != true) || (s.status == .starting && s.didWork == true)
+            if couldBeStuck, r.status == "idle", let at = r.statusUpdatedAt, Date(timeIntervalSince1970: at / 1000) > s.statusSince {
+                changeStatus(at: i, .finished, notify: s.status == .working)   // no pop-up: you were there
+                data.sessions[i].waitingFor = nil
+                data.sessions[i].pendingDecisionID = nil
             }
             // Claude Code's own name for the session ("LucidLink release tests") beats the folder name.
             if let name = r.name, r.nameSource != nil, r.nameSource != "derived", !ClaudeApp.isPlaceholder(name),
@@ -572,7 +621,7 @@ final class Store {
             guard let pid = r.pid else { continue }
             for i in data.sessions.indices where data.sessions[i].pid == pid && data.sessions[i].id != r.sessionId
                 && data.sessions[i].agent == .claude && data.sessions[i].status != .stopped {
-                setStatus(&data.sessions[i], .stopped, notify: false)
+                changeStatus(at: i, .stopped, notify: false)
                 changed = true
             }
         }
@@ -587,6 +636,7 @@ final class Store {
 
     /// When each transcript was last read for a name, so a file is read again only after it changed.
     private var titleRead: [String: String] = [:]
+    private var bigTranscriptRead: [String: Date] = [:]
 
     /// A Claude Code session started in a terminal is first titled after its folder, so several in
     /// one folder all read the same. Claude Code names each session itself and keeps that name in
@@ -597,9 +647,13 @@ final class Store {
         for i in data.sessions.indices where data.sessions[i].agent == .claude && data.sessions[i].manual != true {
             let s = data.sessions[i]
             guard let path = s.transcriptPath,
-                  let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { continue }
+                  let file = try? FileManager.default.attributesOfItem(atPath: path),
+                  let modified = file[.modificationDate] as? Date, let size = file[.size] as? Int else { continue }
             let state = "\(modified.timeIntervalSince1970) \(s.cloudTitle ?? "")"
             guard titleRead[path] != state else { continue }
+            // Reading a big one takes a moment, and it changes all the time while the agent works: once a minute is enough.
+            if size > 5_000_000, let last = bigTranscriptRead[path], Date().timeIntervalSince(last) < 60 { continue }
+            bigTranscriptRead[path] = Date()
             titleRead[path] = state
             // Hook events bring each new request; a session from before that gets its latest from the transcript.
             if s.lastAsk == nil, let ask = ClaudeApp.transcriptLastAsk(path: path) {
@@ -757,7 +811,7 @@ final class Store {
                 if !f.report.isEmpty { s.lastReport = f.report }
                 s.projectID = projectFor(folder: f.folder).id
                 s.lastActivity = f.lastActivity
-                setStatus(&s, f.status)
+                setStatus(&s, f.status, at: f.lastActivity)
                 data.sessions.append(s)
                 changed = true
             }
@@ -778,13 +832,33 @@ final class Store {
         if changed { save() }
     }
 
+    /// syncClaudeApp only reads records from the last day. A card from before that (the Mac was off), or
+    /// whose session was deleted in the app, would keep its last status forever: look those up once more.
+    func settleOldClaudeAppCards() {
+        let recent = Set(ClaudeApp.recentSessions().map(\.id))
+        let left = data.sessions.indices.filter { i in
+            let s = data.sessions[i]
+            return s.agent == .claude && s.runsIn == .claudeApp && s.pid == nil && s.manual != true
+                && [.starting, .working, .needsYou, .finished].contains(s.status) && !recent.contains(s.id)
+        }
+        guard !left.isEmpty else { return }
+        let records = Dictionary(ClaudeApp.recentSessions(hours: 90 * 24).map { ($0.id, $0) }) { a, _ in a }
+        for i in left {
+            let record = records[data.sessions[i].id]
+            // Still waiting for you after a day is true, not stale.
+            if record?.status == .needsYou, data.sessions[i].status == .needsYou { continue }
+            changeStatus(at: i, record?.status ?? .stopped, notify: false, at: record?.lastActivity ?? data.sessions[i].lastActivity)
+        }
+        save()
+    }
+
     // MARK: Cloud sessions: Claude Code on the web and Codex cloud tasks (see Online.swift)
 
     /// Live Codex limits from Codex's own app server (see Online.swift). On unless turned off in Settings.
     func fetchLiveCodexUsage(now: Bool = false) {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "liveCodexUsage") as? Bool ?? true else { return }
         for home in codexHomes {
-            Online.fetchCodexLimits(home: home, now: now) { [weak self] windows, plan in
+            Online.fetchCodexLimits(home: home, now: now) { [weak self] in self?.codexNeedsNode = $0 } done: { [weak self] windows, plan in
                 guard let self, !windows.isEmpty, !plan.isEmpty else { return }
                 let account = self.accountFor(agent: .codex, configDir: home, workspace: "plan:" + plan)
                 guard let i = self.data.accounts.firstIndex(where: { $0.id == account.id }) else { return }
@@ -835,7 +909,11 @@ final class Store {
             let command = commands[ClaudeApp.bridgeTail(id).lowercased()] ?? .distantPast
             return card.status != .stopped || command > card.lastActivity
         }
-        Online.fetchClaudeProjectThreads(ids: ids.sorted(), now: now) { [weak self] thread in
+        Online.fetchClaudeProjectThreads(ids: ids.sorted(), now: now) { [weak self] deleted in
+            guard let self, let i = self.data.sessions.firstIndex(where: { $0.id == deleted && $0.status != .untracked }) else { return }
+            self.changeStatus(at: i, .stopped, notify: false)
+            self.save()
+        } done: { [weak self] thread in
             guard let self, let folder = folders[thread.id] else { return }
             self.syncProjectThread(thread, folder: folder)
         }
@@ -847,15 +925,17 @@ final class Store {
             if data.sessions[i].status == .untracked { data.sessions[i].lastReport = nil; data.sessions[i].lastCommand = nil }
             if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
             if !c.report.isEmpty { data.sessions[i].lastReport = c.report }
-            follow(&data.sessions[i], status: c.status, report: c.report, lastActivity: c.lastActivity)
+            var s = data.sessions[i]
+            follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
+            data.sessions[i] = s
         } else {
             guard c.status != .stopped, !wasRemoved(c.id) else { return }
             var s = Session(id: c.id, agent: .claude, accountID: data.accounts.first { $0.agent == .claude }?.id,
                             machine: "Cloud", folder: folder, title: c.title.isEmpty ? folder : c.title, runsIn: .cloud, started: c.created)
-            s.projectID = (data.projects.first { $0.name == folder } ?? newProject(named: folder)).id
+            s.projectID = (projectNamed(folder) ?? newProject(named: folder)).id
             s.lastActivity = c.lastActivity
             if !c.report.isEmpty { s.lastReport = c.report }
-            setStatus(&s, c.status)
+            setStatus(&s, c.status, at: c.lastActivity)
             data.sessions.append(s)
         }
         save()
@@ -864,7 +944,9 @@ final class Store {
     /// Adds or updates cloud sessions from a fresh list. Ones that dropped off the list are stopped.
     func syncCloud(_ list: [Online.CloudSession], agent: AgentKind, home: String) {
         let account = accountFor(agent: agent, configDir: home)
-        let recent = list.filter { Date().timeIntervalSince($0.lastActivity) < 24 * 3600 }
+        // Older ones get no new card, but one that already has a card is still followed.
+        let shown = Set(data.sessions.map(\.id))
+        let recent = list.filter { shown.contains($0.id) || Date().timeIntervalSince($0.lastActivity) < 24 * 3600 }
         let bridges = Set(data.sessions.compactMap(\.bridgeID))
         // The Remote Control copy of a session already shown gets no card, but its title is kept:
         // for a Claude project thread it is the thread's own title, which is nowhere on this Mac.
@@ -874,13 +956,14 @@ final class Store {
         for c in recent where !bridges.contains(ClaudeApp.bridgeTail(c.id)) {   // Remote Control copy of a session already shown
             if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
                 if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
-                follow(&data.sessions[i], status: c.status, report: c.report, lastActivity: c.lastActivity)
+                var s = data.sessions[i]
+                follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
+                data.sessions[i] = s
                 if c.remoteControl { data.sessions[i].machine = "Another computer" }
                 if data.sessions[i].folder.isEmpty { data.sessions[i].folder = c.repo }
                 // Earlier versions missed the repo and put these under Unsorted.
-                let name = (c.repo as NSString).lastPathComponent
-                if !name.isEmpty, project(data.sessions[i].projectID)?.name == "Unsorted" {
-                    data.sessions[i].projectID = (data.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } ?? newProject(named: name)).id
+                if !c.repo.isEmpty, project(data.sessions[i].projectID)?.name == "Unsorted" {
+                    data.sessions[i].projectID = projectFor(repo: c.repo).id
                 }
             } else {
                 guard c.status != .stopped, !wasRemoved(c.id) else { continue }
@@ -889,10 +972,9 @@ final class Store {
                 var s = Session(id: c.id, agent: agent, accountID: account.id, machine: c.remoteControl ? "Another computer" : "Cloud", folder: c.repo,
                                 title: c.title.isEmpty ? (name.isEmpty ? "Cloud session" : name) : c.title,
                                 runsIn: .cloud, started: c.created)
-                s.projectID = (data.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
-                               ?? (name.isEmpty ? projectFor(folder: "") : newProject(named: name))).id
+                s.projectID = projectFor(repo: c.repo).id
                 s.lastActivity = c.lastActivity
-                setStatus(&s, c.status)
+                setStatus(&s, c.status, at: c.lastActivity)
                 data.sessions.append(s)
             }
         }
@@ -900,7 +982,7 @@ final class Store {
         for i in data.sessions.indices where data.sessions[i].agent == agent && data.sessions[i].runsIn == .cloud
             && data.sessions[i].status != .stopped && data.sessions[i].status != .untracked && !ids.contains(data.sessions[i].id)
             && !projectThreadIDs.contains(data.sessions[i].id) {
-            setStatus(&data.sessions[i], .stopped)
+            changeStatus(at: i, .stopped)
         }
         save()
     }
@@ -909,12 +991,15 @@ final class Store {
 
     func processEvents() {
         let fm = FileManager.default
-        guard let size = (try? fm.attributesOfItem(atPath: Paths.events.path))?[.size] as? Int, size > 0 else { return }
         // Move the file aside first so hooks that fire meanwhile start a fresh one.
+        // One that is still there was left by a crash: read that first, the new one is next.
         let processing = Paths.support.appendingPathComponent("events.processing")
-        try? fm.removeItem(at: processing)
-        guard (try? fm.moveItem(at: Paths.events, to: processing)) != nil,
-              let text = try? String(contentsOf: processing) else { return }
+        if !fm.fileExists(atPath: processing.path) {
+            guard let size = (try? fm.attributesOfItem(atPath: Paths.events.path))?[.size] as? Int, size > 0,
+                  (try? fm.moveItem(at: Paths.events, to: processing)) != nil else { return }
+        }
+        // Read this way, a damaged byte only spoils its own line.
+        let text = String(decoding: (try? Data(contentsOf: processing)) ?? Data(), as: UTF8.self)
         try? fm.removeItem(at: processing)
 
         let decoder = JSONDecoder()
@@ -943,6 +1028,18 @@ final class Store {
         let folder = p["cwd"]?.string.flatMap { $0.isEmpty ? nil : $0 }
             ?? p["workspacePaths"]?.array?.first?.string ?? ""
 
+        let newRequest = isNewRequest(event, session: sessionID)
+        if ["Stop", "SessionEnd"].contains(event.event) { putAwayMidTurn.remove(sessionID) }
+        // One you removed stays away until you send it something new.
+        if wasRemoved(sessionID) {
+            guard newRequest else { return }
+            data.removedSessions?.removeAll { $0 == sessionID }
+        }
+        // A few seconds after a permission prompt Claude Code says "needs your permission" again, without
+        // what for. The card already shows that, with its Allow and Deny buttons.
+        if event.payload["notification_type"]?.string == "permission_prompt",
+           data.sessions.contains(where: { $0.id == sessionID && $0.status == .needsYou }) { return }
+
         // Codex: the app's own database says the chat's title and project.
         // Helper threads it starts by itself (sub-agents, Guardian reviews, which run in "/") get no card.
         let codexThread = event.agent == .codex ? CodexThreads.thread(id: sessionID, home: event.configDir) : nil
@@ -960,10 +1057,9 @@ final class Store {
         }()
 
         session.lastActivity = event.time
-        // Anything hidden comes back once the agent is active again. Quitting isn't activity.
-        if event.event != "SessionEnd" { session.hidden = nil }
+        if newRequest { session.hidden = nil; session.dismissed = nil }
         session.machine = machineName
-        session.accountID = session.accountID ?? account.id
+        if self.account(session.accountID) == nil { session.accountID = account.id }
         if !folder.isEmpty { session.folder = folder }
         if session.title.isEmpty { session.title = Store.defaultTitle(folder: session.folder, agent: session.agent) }
         if let title = codexThread?.title, !title.isEmpty, session.title == (session.folder as NSString).lastPathComponent {
@@ -971,12 +1067,12 @@ final class Store {
         }
         if session.projectID == nil {
             if let name = codexThread?.project {
-                session.projectID = (data.projects.first { $0.name == name } ?? newProject(named: name, folder: session.folder)).id
+                session.projectID = (projectNamed(name) ?? newProject(named: name, folder: session.folder)).id
             } else {
-                session.projectID = projectFor(folder: session.folder).id
+                session.projectID = projectFor(folder: session.folder, gitRoot: p["git_root"]?.string, repo: p["git_repo"]?.string).id
             }
         }
-        if let i = data.projects.firstIndex(where: { $0.id == session.projectID }) { data.projects[i].hidden = nil }
+        if newRequest { showProject(of: session) }
         if let pid = event.agentPid { session.pid = pid }
         if let tty = event.tty { session.tty = tty }
         if let path = p["transcript_path"]?.string ?? p["transcriptPath"]?.string { session.transcriptPath = path }
@@ -987,12 +1083,14 @@ final class Store {
         if session.runsIn == .other, session.tty == nil, let app = RunsIn.desktopApp(of: session.agent) { session.runsIn = app }
 
         if let ask = Store.ask(in: event) { session.lastAsk = ask; session.lastReport = nil }
-        let old = session.status
         if let new = Store.status(for: event) {
+            let before = (status: session.status, waitingFor: session.waitingFor)
+            session.endedOnError = event.event == "StopFailure" ? true : nil
             if [.working, .needsYou, .finished].contains(new) { session.didWork = true }
             if new != .needsYou { session.waitingFor = nil }
             if new == .needsYou { session.waitingFor = waitingText(event) }
-            if new != old { setStatus(&session, new) }
+            // A different question on a card that is already waiting is news too.
+            if new != before.status || session.waitingFor != before.waitingFor { setStatus(&session, new, at: event.time) }
         }
         // Never carry an approval button across a different prompt or a status change.
         if event.event == "PermissionRequest" {
@@ -1018,7 +1116,8 @@ final class Store {
     /// Maps each agent's hook event to one of our statuses. nil = keep the current one.
     nonisolated static func status(for event: HookEvent) -> SessionStatus? {
         switch event.event {
-        case "SessionStart": return .starting
+        case "SessionStart":   // also sent after /compact, in the middle of a session
+            return event.payload["source"]?.string == "compact" ? nil : .starting
         case "UserPromptSubmit", "PreToolUse", "PostToolUse", "PreInvocation", "SubagentStart", "PreCompact":
             return .working
         case "PermissionRequest": return .needsYou
@@ -1072,6 +1171,13 @@ final class Store {
                 if s.status != .stopped { setStatus(&s, .stopped, notify: false) }
                 s.dismissed?.was = .stopped
             }
+            // Nor is the end of the turn you hid it in.
+            if changed, status == .finished, s.hidden == true, d.was == .working || d.was == .starting {
+                setStatus(&s, .finished, notify: false, at: lastActivity)
+                s.dismissed = .init(was: .finished, report: report.isEmpty ? d.report : report)
+                s.lastActivity = max(s.lastActivity, lastActivity)
+                return
+            }
             guard changed, status != .stopped else {
                 if lastActivity > s.lastActivity { s.lastActivity = lastActivity }
                 return
@@ -1079,19 +1185,32 @@ final class Store {
             s.dismissed = nil
             s.hidden = nil
         }
-        if s.status != status { setStatus(&s, status) }
         if lastActivity > s.lastActivity { s.lastActivity = lastActivity; s.hidden = nil }
+        if s.status != status { setStatus(&s, status, at: lastActivity) }
+    }
+
+    /// Changes a card that is already in the list.
+    private func changeStatus(at i: Int, _ status: SessionStatus, notify: Bool = true, at time: Date = Date()) {
+        var s = data.sessions[i]
+        setStatus(&s, status, notify: notify, at: time)
+        data.sessions[i] = s
     }
 
     /// Every status change goes through here, so this is the one place that pops up a notification.
-
-    private func setStatus(_ session: inout Session, _ status: SessionStatus, notify: Bool = true) {
+    /// `time` is when it happened, which can be before AgentSignal was opened. It looks at `data`, so
+    /// pass it a copy, never `&data.sessions[i]` (see changeStatus).
+    private func setStatus(_ session: inout Session, _ status: SessionStatus, notify: Bool = true, at time: Date = Date()) {
         let old = session.status
         session.status = status
-        session.statusSince = Date()
+        session.statusSince = min(time, Date())
+        if status == .needsYou { session.hidden = nil; showProject(of: session) }
         // Opened and closed without asking anything: nothing to look at, so it goes to Hidden.
         if status == .stopped, session.didWork == false, session.manual != true { session.hidden = true; return }
-        if notify, old != status { self.notify(session, from: old) }
+        if notify { self.notify(session, from: old) }
+    }
+
+    private func showProject(of session: Session) {
+        if let i = data.projects.firstIndex(where: { $0.id == session.projectID }), data.projects[i].hidden == true { data.projects[i].hidden = nil }
     }
 
     // MARK: Projects and accounts are created on first sight, then editable
@@ -1102,24 +1221,50 @@ final class Store {
             ?? newProject(named: "Codex chats", folder: Paths.home + "/Documents/Codex")
     }
 
-    func projectFor(folder: String) -> Project {
+    /// The project a repo ("owner/name"), Claude app project or Codex project goes by, also after you renamed it.
+    private func projectNamed(_ name: String, repo: String? = nil) -> Project? {
+        let found = data.projects.filter { $0.matches(name, repo: repo) }
+        return found.first { repo != nil && $0.repo != nil } ?? found.first { $0.name == name } ?? found.first
+    }
+
+    /// The project of a cloud session's repo. Another owner's repo of the same name gets its own, under its full name.
+    private func projectFor(repo path: String) -> Project {
+        let name = (path as NSString).lastPathComponent
+        guard !name.isEmpty else { return projectFor(folder: "") }
+        let repo = GitRepo.ownerAndName(path)
+        var project = projectNamed(name, repo: repo)
+            ?? Project(name: data.projects.contains { $0.matches(name) } ? path : name)
+        if project.repo == nil { project.repo = repo }
+        update(project)
+        return project
+    }
+
+    /// The project of a folder. `gitRoot` and `repo` are what the hook helper read from its .git: a
+    /// worktree joins the project of its main checkout.
+    func projectFor(folder: String, gitRoot: String? = nil, repo: String? = nil) -> Project {
+        let path = folder.lowercased()   // on a Mac, Code/App and code/app are the same folder
         let match = data.projects
-            .flatMap { p in p.folders.map { (p, $0) } }
+            .flatMap { p in p.folders.map { (p, $0.lowercased()) } }
             // Subfolders join their parent's project, but not the home folder's: that would swallow everything.
-            .filter { folder == $0.1 || ($0.1 != Paths.home && folder.hasPrefix($0.1 + "/")) }
+            .filter { path == $0.1 || ($0.1 != Paths.home.lowercased() && path.hasPrefix($0.1 + "/")) }
             .max { $0.1.count < $1.1.count }
         if let match { return match.0 }
+        if let gitRoot, gitRoot != folder { return projectFor(folder: gitRoot, repo: repo) }
         if CodexThreads.isLooseChat(folder: folder) { return codexChatsProject() }
         // No folder: the one Unsorted project. (It has no folder to match on, so earlier versions made a new one each time.)
         if folder.isEmpty, let unsorted = data.projects.first(where: { $0.name == "Unsorted" && $0.folders.isEmpty }) { return unsorted }
         let name = folder.isEmpty ? "Unsorted" : folder == Paths.home ? "Home folder" : (folder as NSString).lastPathComponent
-        // A Claude app project of that name has no folder yet: the session joins it, and so will later ones.
-        if !folder.isEmpty, var claude = data.projects.first(where: { $0.claudeProject == true && $0.folders.isEmpty && $0.name == name }) {
-            claude.folders = [folder]
-            update(claude)
-            return claude
+        // A Claude app project or cloud repo of that name has no folder yet: the session joins it, and so will later ones.
+        if !folder.isEmpty, var cloud = data.projects.first(where: { $0.folders.isEmpty && $0.matches(name, repo: repo) }) {
+            cloud.folders = [folder]
+            cloud.repo = cloud.repo ?? repo
+            update(cloud)
+            return cloud
         }
-        return newProject(named: name, folder: folder.isEmpty ? nil : folder)
+        var project = Project(name: name, folders: folder.isEmpty ? [] : [folder])
+        project.repo = repo
+        update(project)
+        return project
     }
 
     /// Earlier versions made a new "Unsorted" project for every session without a folder. Keep one.
@@ -1171,7 +1316,11 @@ final class Store {
         account.workspace = workspace
         account.email = login.email ?? ""
         account.label = login.isBusiness ? "Business" : "Personal"
-        data.accounts.append(account)
+        let removed = (data.removedAccounts ?? []).contains {
+            agent == .codex ? isCodexAccount($0, business: workspace.map(Store.isBusinessPlan) ?? login.isBusiness, email: account.email, configDir: configDir)
+                : $0.agent == agent && $0.configDir == configDir
+        }
+        if !removed { data.accounts.append(account) }
         return account
     }
 
@@ -1231,12 +1380,20 @@ final class Store {
 
     private func recordClaudeLimits(_ limits: JSONValue?, account: Account) {
         guard let limits else { return }
-        var windows: [UsageWindow] = []
+        var windows = account.usage
+        var current = false
         for (key, name) in [("five_hour", "5-hour"), ("seven_day", "Weekly")] {
             guard let w = limits[key], let used = w["used_percentage"]?.number else { continue }
-            windows.append(UsageWindow(name: name, usedPercent: used, resetsAt: w["resets_at"]?.number.map { Date(timeIntervalSince1970: $0) }))
+            let new = UsageWindow(name: name, usedPercent: used, resetsAt: w["resets_at"]?.number.map { Date(timeIntervalSince1970: $0) })
+            guard let i = windows.firstIndex(where: { $0.name == name }) else { windows.append(new); current = true; continue }
+            // A terminal that sat idle reports what it last heard: an earlier window, or less used of this one.
+            let old = windows[i]
+            guard new.resetMinute > old.resetMinute || (new.resetMinute == old.resetMinute && new.usedPercent.rounded() >= old.usedPercent.rounded()) else { continue }
+            windows[i] = new
+            current = true
         }
-        setUsage(windows, for: account.id)
+        // The other lines (Weekly Fable) only come with the live check, so they stay as they are.
+        if current { setUsage(windows, for: account.id) }
     }
 
     /// Codex writes its rate limits into each session's rollout file as token_count events.
@@ -1407,7 +1564,7 @@ final class Store {
             let current = project(s.projectID)
             guard current == nil || current?.name == (s.folder as NSString).lastPathComponent else { continue }
             if let name = thread.project {
-                data.sessions[i].projectID = (data.projects.first { $0.name == name } ?? newProject(named: name, folder: s.folder)).id
+                data.sessions[i].projectID = (projectNamed(name) ?? newProject(named: name, folder: s.folder)).id
             } else if CodexThreads.isLooseChat(folder: s.folder) {
                 data.sessions[i].projectID = codexChatsProject().id
             }
@@ -1602,7 +1759,7 @@ final class Store {
     /// A pop-up and an unread dot when a session needs you, or stops working (finished or stopped).
     private func notify(_ session: Session, from old: SessionStatus) {
         let wasWorking = old == .working || old == .starting
-        guard notificationsEnabled,
+        guard notificationsEnabled, session.hidden != true, project(session.projectID)?.hidden != true,
               session.status == .needsYou || (wasWorking && (session.status == .finished || session.status == .stopped)) else { return }
         unread.insert(session.id)
         let body = switch session.status {
@@ -1626,6 +1783,12 @@ final class Store {
             return
         }
         data = saved
+        // Something in it was left out (see AppData.init), perhaps saved by a newer version: keep the original too.
+        let all = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] ?? [:]
+        let count = ["projects", "sessions", "accounts"].reduce(0) { $0 + ((all[$1] as? [Any])?.count ?? 0) }
+        if count > saved.projects.count + saved.sessions.count + saved.accounts.count {
+            try? raw.write(to: Paths.support.appendingPathComponent("data-partly-read-\(Int(Date().timeIntervalSince1970)).json"))
+        }
         // Sessions saved before machine names were cleaned up still say "MacBook Pro (38)".
         for i in data.sessions.indices { data.sessions[i].machine = Store.cleanMachineName(data.sessions[i].machine) }
         // Codex accounts used to be one per login folder; now they are one per workspace,

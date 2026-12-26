@@ -80,7 +80,7 @@ A few things that may surprise you:
 - **Remote Control** starts a new Claude Code session each time it connects. AgentSignal shows only
   the newest one per folder and hides the rest, unless an older one is still running. Threads of a
   Claude project are not hidden this way: each is its own work.
-- **Stopping a turn with Esc** sends no hook. AgentSignal reads Claude Code's own session file in
+- **Stopping a turn with Esc**, also on a permission prompt, sends no hook. AgentSignal reads Claude Code's own session file in
   `~/.claude/sessions` instead, so the card goes to Finished within a few seconds. The same file
   gives the session's name, and tells it when a session was sent to the background, so the
   original card doesn't stay Working.
@@ -96,9 +96,16 @@ A few things that may surprise you:
   in the list with a bold border and hides nothing. **Hide** hides just those.
 
   <p align="center"><img src="images/stopped-reminder.png" width="285" alt="Attention: 2 sessions stopped for 2+ days, with Show and Hide buttons"></p>
+- **Projects are matched by their GitHub repo, not only by name.** Cloud sessions of a repo and
+  sessions in its folder or a worktree share one project, also after you rename it. Two repos with
+  the same name but another owner stay apart. For this the hook helper reads `.git/config` in the
+  session's folder; it runs no git command and keeps only the repo's `owner/name`.
 - **Rename any card** with the pencil that appears next to its name when you point at the card. Your name stays, whatever the agent calls
   the session later.
-- **Hidden sessions come back by themselves** when the agent becomes active there again.
+- **What you hide or remove stays away.** A session you hid comes back when you send it a new
+  request or when it needs you. One you removed comes back only when you send it a new request.
+  The rest of the turn it was in, closing it, and Claude's "still idle" reminder don't count.
+  An account you removed stays away until you add it again with **Add Account**.
 - **Remote Control on a session running on this Mac** doesn't add a second card. Claude Code notes
   which cloud copy belongs to it (in `~/.claude/sessions`), and AgentSignal shows only the local card.
 

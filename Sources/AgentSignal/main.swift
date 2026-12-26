@@ -72,6 +72,23 @@ if arguments.first == "install" || arguments.first == "uninstall" {
     exit(failed ? 1 : 0)
 }
 
+// Opened a second time, from another copy: two would each save over the other's list. The one that
+// was here first shows its window instead.
+if ProcessInfo.processInfo.environment["AGENTSIGNAL_SUPPORT"] == nil, let id = Bundle.main.bundleIdentifier {
+    let mine = Store.processStart(getpid()) ?? Date()
+    let earlier = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
+        $0.processIdentifier != getpid() && !$0.isTerminated && (Store.processStart($0.processIdentifier) ?? mine) < mine
+    }
+    if let app = earlier?.bundleURL {
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [app.path]
+        try? open.run()
+        open.waitUntilExit()
+        exit(0)
+    }
+}
+
 AgentSignalApp.main()
 
 extension Notification.Name {
@@ -112,13 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         done([.banner, .sound, .list])
     }
 
-    /// A click on the long-stopped pop-up or its buttons. "Hide them" hides; anything else only
-    /// shows them, outlined, in the main window.
+    /// A click on a session's pop-up opens that session. On the long-stopped pop-up, "Hide them" hides;
+    /// anything else only shows them, outlined, in the main window. Other pop-ups open the main window.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping () -> Void) {
         let category = response.notification.request.content.categoryIdentifier
         let action = response.actionIdentifier
+        let id = response.notification.request.identifier
         DispatchQueue.main.async {
+            if category.isEmpty, action == UNNotificationDefaultActionIdentifier {
+                if let session = Store.current?.data.sessions.first(where: { $0.id == id }) { Actions.open(session) }
+                else { NotificationCenter.default.post(name: .openMainWindow, object: nil) }
+            }
             if category == Store.stoppedCategory, action != UNNotificationDismissActionIdentifier {
                 if action == Store.hideAction { Store.current?.hideLongStopped() }
                 else {
