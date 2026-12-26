@@ -271,7 +271,6 @@ struct MainWindow: View {
                 Button("Open") { Actions.open(s) }
                 Button("Rename…") { startRenaming(.session(s)) }
                 Button("Reveal in Finder") { Actions.reveal(folder: s.folder) }
-                if Actions.canStop(s) { Button("Stop") { Actions.stop(s) } }
                 if Actions.canResume(s) { Button("Resume") { Actions.resume(s, account: store.account(s.accountID)) } }
                 MarkAsButtons(session: s)
                 Menu("Move to project") {
