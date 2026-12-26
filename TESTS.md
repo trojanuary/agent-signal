@@ -31,6 +31,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | S06 | Where an agent runs is detected: Terminal, Ghostty, VS Code, the Claude app, the Codex app, the Antigravity app. | ✅ |
 | S07 | Only notifications that are a question for you (permission, a form to fill, a background job waiting) make a card Needs you; sign-in done, a finished job or a mod's message don't. A turn that ends on an API error (StopFailure) is Needs you. | ⏳ |
 | S08 | The menu bar number counts alerts and sessions waiting for you, but not snoozed ones; they count again when the snooze runs out, and a new request isn't snoozed. | ✅ |
+| S09 | A hidden alert stays hidden until something really changes: a limit stays hidden when its reset time reads a few minutes off and comes back for the next window; the stopped-sessions line comes back only when a new session joins it, not when one leaves. | ⏳ |
 
 ### From events to sessions (`PipelineTests`)
 | Test | Checks | Result |

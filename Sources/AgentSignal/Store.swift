@@ -85,6 +85,8 @@ final class Store {
         var text: String
         var detail: String
         var action: Action
+        /// Other ids that hiding this one hides too (a limit's reset time can shift by a few minutes between readings).
+        var alsoHides: [String] = []
     }
 
     /// Limits nearly used up, logins that expired, hooks missing or not approved. Ones you hid are left out.
@@ -94,10 +96,13 @@ final class Store {
         for account in data.accounts {
             for w in account.currentUsage where w.usedPercent >= 85 {
                 let resets = w.resetsAt.map { "Resets " + $0.formatted(.dateTime.weekday().hour().minute()) } ?? ""
-                items.append(AttentionItem(id: "usage \(account.id) \(w.name) \(w.resetMinute)",
+                // Keyed by the hour it resets in: the same window reads a few minutes apart from one source to the next.
+                let hour = Int((w.resetsAt?.timeIntervalSince1970 ?? 0) / 3600)
+                let key = { (h: Int) in "usage \(account.id) \(w.name) h\(h)" }
+                items.append(AttentionItem(id: key(hour),
                                            symbol: "gauge.with.dots.needle.100percent",
                                            text: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
-                                           action: .usage(account.id)))
+                                           action: .usage(account.id), alsoHides: [key(hour - 1), key(hour + 1)]))
             }
         }
         if let end = claudeSignInEnds, end.timeIntervalSinceNow < Store.signInWarning {
@@ -152,13 +157,18 @@ final class Store {
                                        detail: "Show outlines them. Hide hides them", action: .longStopped))
         }
         let hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenAttention") ?? [])
-        return items.filter { !hidden.contains($0.id) }
+        return items.filter { item in
+            // The stopped-sessions line comes back only when a session that wasn't there when you hid it joins.
+            if case .longStopped = item.action { return !old.allSatisfy { hidden.contains("stopped \($0.id)") } }
+            return !hidden.contains(item.id)
+        }
     }
 
     func hideAttention(_ item: AttentionItem) {
         var hidden = UserDefaults.standard.stringArray(forKey: "hiddenAttention") ?? []
-        hidden.append(item.id)
-        UserDefaults.standard.set(hidden, forKey: "hiddenAttention")
+        if case .longStopped = item.action { hidden += longStopped.map { "stopped \($0.id)" } }
+        else { hidden += [item.id] + item.alsoHides }
+        UserDefaults.standard.set(Array(hidden.suffix(500)), forKey: "hiddenAttention")
         attentionVersion += 1
     }
     /// Bumped when an alert is hidden, so the views redraw.
