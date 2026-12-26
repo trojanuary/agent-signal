@@ -207,6 +207,8 @@ Attention opens this tab on that card.
   **out in 1h 20m** in orange.
 - **Pop-ups:** once per window when a limit reaches 85%, and once when it's on track to run out
   before it resets. Turn them off in **Settings → Notify when a limit is nearly used up or going fast**.
+- **Your own order:** click a card, hold, and move it up or down; the others make room. The main
+  window's cards can be dragged too, and both keep the same order. New accounts go at the end.
 - **↻** asks for fresh numbers right away (it spins while it works).
 - **Codex** gets one card per workspace, because one Codex login can switch between Personal and
   Business, and each has its own limits. The small label next to the name (Pro, Business) is

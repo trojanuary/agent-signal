@@ -134,7 +134,7 @@ struct MainWindow: View {
             } header: { Text("Machines").capsLabel() }
 
             Section {
-                ForEach(store.data.accounts) { a in
+                ForEach(store.orderedAccounts) { a in
                     HStack(spacing: 8) {
                         AgentIcon(agent: a.agent, account: a, size: 16)
                         Text(a.title).lineLimit(1)
