@@ -156,8 +156,22 @@ final class Store {
     var attentionVersion = 0
 
     /// Accounts that get a usage card. opencode has no plan limits, so it gets none.
-    var usageAccounts: [Account] { data.accounts.filter { $0.agent != .opencode } }
+    var usageAccounts: [Account] { orderedAccounts.filter { $0.agent != .opencode } }
 
+    /// Accounts in your order: the ones you dragged into place first, then the rest as they were found.
+    var orderedAccounts: [Account] { data.accounts.sorted { ($0.order ?? .max) < ($1.order ?? .max) } }
+
+    /// The usage card being dragged.
+    var draggedAccount: UUID?
+
+    /// Puts an account in another one's place; the ones between them move over by one.
+    func moveAccount(_ id: UUID, to target: UUID) {
+        var ids = orderedAccounts.map(\.id)
+        guard id != target, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target) else { return }
+        ids.insert(ids.remove(at: from), at: to)
+        for i in data.accounts.indices { data.accounts[i].order = ids.firstIndex(of: data.accounts[i].id) }
+        save()
+    }
 
     // MARK: Limit alerts
 

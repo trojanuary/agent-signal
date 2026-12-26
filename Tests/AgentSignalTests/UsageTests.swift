@@ -343,4 +343,22 @@ final class UsageTests: AgentSignalTestCase {
         sent = UserDefaults.standard.stringArray(forKey: "limitAlertsSent") ?? []
         XCTAssertEqual(sent.filter { $0.hasPrefix("full ") }.count, 2, "a new window can alert again")
     }
+
+    func test_U26_usageCardsKeepTheOrderYouDragThemInto() {
+        let store = Store(live: false)
+        let made = ["A", "B", "C"].map { Account(agent: .codex, label: $0, email: "\($0)@example.com", configDir: "/\($0)", workspace: "plan:pro") }
+        store.data.accounts = made
+        func labels() -> [String] { store.usageAccounts.map(\.label) }
+        XCTAssertEqual(labels(), ["A", "B", "C"], "as found until you drag one")
+
+        store.moveAccount(made[0].id, to: made[1].id)   // down by one
+        XCTAssertEqual(labels(), ["B", "A", "C"])
+        store.moveAccount(made[2].id, to: made[1].id)   // up to the top
+        XCTAssertEqual(labels(), ["C", "B", "A"])
+
+        // An account found later goes at the end, and the order is saved.
+        store.update(Account(agent: .codex, label: "D", email: "D@example.com", configDir: "/D", workspace: "plan:pro"))
+        XCTAssertEqual(labels(), ["C", "B", "A", "D"])
+        XCTAssertEqual(Store(live: false).usageAccounts.filter { $0.agent == .codex }.map(\.label), labels())
+    }
 }

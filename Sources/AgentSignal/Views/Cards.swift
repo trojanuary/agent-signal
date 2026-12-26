@@ -542,6 +542,27 @@ struct UsageCard: View {
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
         .padding(compact ? 9 : 12)
         .glass(Theme.card, tint: Theme.card, cornerRadius: 12)   // tinted, so a bright window behind can't turn it white
+        .contentShape(Rectangle())
+        // Hold a card and move it: the others make room as it passes over them.
+        .onDrag {
+            store.draggedAccount = account.id
+            return NSItemProvider(object: account.id.uuidString as NSString)
+        } preview: {
+            // Just the name: a copy of the whole card is see-through and hard to read over the others.
+            HStack(spacing: 8) {
+                AgentIcon(agent: account.agent, account: account, size: 18)
+                Text(account.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text)
+            }
+            .padding(9)
+            .background(Theme.cardSelected, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .dropDestination(for: String.self) { _, _ in
+            store.draggedAccount = nil
+            return true
+        } isTargeted: { over in
+            guard over, let dragged = store.draggedAccount else { return }
+            withAnimation(.snappy(duration: 0.2)) { store.moveAccount(dragged, to: account.id) }
+        }
     }
 
     /// The numbers are missing because you haven't allowed the check that fetches them.

@@ -215,6 +215,8 @@ struct Account: Codable, Identifiable, Hashable {
     /// ("plan:self_serve_business_prolite", "plan:pro"). It says whether the account is Business or
     /// Personal, and it changes when you change plans (see Store.isCodexAccount).
     var workspace: String?
+    /// Its place in your own order, once you have dragged a usage card. Accounts without one come after, as found.
+    var order: Int?
 
     /// The limits that still count: a window whose reset time has passed has no current number.
     var currentUsage: [UsageWindow] { usage.filter { ($0.resetsAt ?? .distantFuture) > Date() } }

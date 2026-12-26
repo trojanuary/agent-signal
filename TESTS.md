@@ -97,6 +97,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | U23 | Codex rows that earlier versions added for each plan are merged at launch: the newest numbers, their sessions and a typed label are kept. Business and other emails stay separate. | ✅ |
 | U24 | A Codex cloud task goes to the workspace signed in to now, not the folder's first account. | ✅ |
 | U25 | A 30-day Codex limit is called Monthly, from the logs and live, and has a pace mark. | ✅ |
+| U26 | A dragged usage card takes the place of the card it is moved over, up or down. The order is kept after a restart, and new accounts go at the end. | ⏳ |
 
 ### Installing hooks (`HookInstallerTests`)
 | Test | Checks | Result |
