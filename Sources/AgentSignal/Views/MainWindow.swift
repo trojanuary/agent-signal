@@ -17,8 +17,15 @@ struct MainWindow: View {
     @State private var newName = ""
 
     enum SidebarItem: Hashable { case all, status(SessionStatus), project(UUID), machine(String), account(UUID), hidden }
-    enum RemoveTarget: Identifiable { case session(Session), project(Project), account(Account)
-        var id: String { switch self { case .session(let s): s.id; case .project(let p): p.id.uuidString; case .account(let a): a.id.uuidString } }
+    enum RemoveTarget: Identifiable { case session(Session), sessions([Session]), project(Project), account(Account)
+        var id: String {
+            switch self {
+            case .session(let s): s.id
+            case .sessions(let list): list.map(\.id).joined(separator: ",")
+            case .project(let p): p.id.uuidString
+            case .account(let a): a.id.uuidString
+            }
+        }
     }
 
     var body: some View {
@@ -56,6 +63,7 @@ struct MainWindow: View {
             Button("Remove", role: .destructive) {
                 switch target {
                 case .session(let s): store.remove(s)
+                case .sessions(let list): list.forEach { store.remove($0) }
                 case .project(let p): store.remove(p)
                 case .account(let a): store.remove(a)
                 }
@@ -63,6 +71,7 @@ struct MainWindow: View {
         } message: { target in
             switch target {
             case .session: Text("The session is removed from AgentSignal. The agent itself is not touched.")
+            case .sessions(let list): Text("The \(list.count) sessions are removed from AgentSignal. The agents themselves are not touched.")
             case .project(let p): Text("“\(p.name)” and its sessions are removed from AgentSignal. Files on disk are not touched.")
             case .account(let a): Text("“\(a.title)” is removed. It comes back if that login reports again.")
             }
@@ -77,6 +86,7 @@ struct MainWindow: View {
         case .project(let p): newName = p.name
         case .session(let s): newName = s.title
         case .account(let a): newName = a.label
+        case .sessions: return   // one at a time
         }
         renaming = target
     }
@@ -267,7 +277,10 @@ struct MainWindow: View {
         .scrollContentBackground(.hidden)   // let the window's wash show through
         .background(QuietTableHeader())     // a quiet header over the wash, not AppKit's grey bar
         .contextMenu(forSelectionType: Session.ID.self) { ids in
-            if let id = ids.first, let s = store.data.sessions.first(where: { $0.id == id }) {
+            let picked = store.data.sessions.filter { ids.contains($0.id) }
+            if picked.count > 1 {
+                menu(for: picked)
+            } else if let s = picked.first {
                 Button("Open") { Actions.open(s) }
                 Button("Rename…") { startRenaming(.session(s)) }
                 Button("Reveal in Finder") { Actions.reveal(folder: s.folder) }
@@ -289,6 +302,36 @@ struct MainWindow: View {
         } primaryAction: { ids in
             if let id = ids.first, let s = store.data.sessions.first(where: { $0.id == id }) { Actions.open(s) }
         }
+    }
+
+    /// The right-click menu when several rows are selected: each action applies to all of them.
+    @ViewBuilder
+    private func menu(for picked: [Session]) -> some View {
+        let running = picked.filter { [.working, .starting, .needsYou].contains($0.status) }
+        let stoppable = picked.filter { $0.status != .stopped && $0.status != .untracked }
+        if !running.isEmpty {
+            Button("Mark \(running.count) as finished") { running.forEach { store.setStatus($0, .finished) } }
+        }
+        if !stoppable.isEmpty {
+            // Like each card's ■: interrupts a terminal session, otherwise marks it stopped.
+            Button("Stop \(stoppable.count)") {
+                for s in stoppable { if Actions.canStop(s) { Actions.stop(s) } else { store.setStatus(s, .stopped) } }
+            }
+        }
+        Menu("Move \(picked.count) to project") {
+            ForEach(store.data.projects) { p in
+                Button(p.name) { for s in picked { var c = s; c.projectID = p.id; store.update(c) } }
+            }
+        }
+        Divider()
+        if sidebar == .hidden {
+            Button("Show \(picked.count) again") {
+                for s in picked { store.setHidden(s, false); if let p = store.project(s.projectID) { store.setHidden(p, false) } }
+            }
+        } else {
+            Button("Hide \(picked.count)") { picked.forEach { store.setHidden($0, true) } }
+        }
+        Button("Remove \(picked.count) sessions…", role: .destructive) { removing = .sessions(picked) }
     }
 
     /// A table cell that is either wrapped or shows the end of the text (full text on hover).
