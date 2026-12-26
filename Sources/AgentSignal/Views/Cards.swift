@@ -204,14 +204,19 @@ struct SessionCard: View {
     }
 }
 
-/// For a session still shown as working (or waiting) that you know is done: the agent may have
-/// ended without telling AgentSignal. A later real signal from the agent still wins.
+/// The same as the card's ✓ and ■ buttons: for a session you know is done or stopped while the
+/// agent didn't say so. A later real signal from the agent still wins. Where AgentSignal can
+/// interrupt the session itself (a terminal session), Stop does that instead.
 struct MarkAsButtons: View {
     @Environment(Store.self) private var store
     let session: Session
     var body: some View {
         if [.working, .starting, .needsYou].contains(session.status) {
             Button("Mark as finished") { store.setStatus(session, .finished) }
+        }
+        if Actions.canStop(session) {
+            Button("Stop") { Actions.stop(session) }
+        } else if session.status != .stopped, session.status != .untracked {
             Button("Mark as stopped") { store.setStatus(session, .stopped) }
         }
     }
