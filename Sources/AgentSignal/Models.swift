@@ -229,6 +229,10 @@ struct AppData: Codable, Equatable {
     var projects: [Project] = []
     var sessions: [Session] = []
     var accounts: [Account] = []
+    /// Ids of sessions you removed, newest last, so syncing doesn't add them back (see Store.remove).
+    var removedSessions: [String]?
+    /// Claude app project entries already seen, so only new ones add a card (see Store.syncClaudeProjects).
+    var knownClaudeProjects: [String]?
 }
 
 /// One line written by the hook helper (see HookCLI.swift) into events.jsonl.

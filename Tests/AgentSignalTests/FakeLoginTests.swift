@@ -124,8 +124,6 @@ final class FakeLoginTests: AgentSignalTestCase {
     }
 
     func test_L11_claudeProjectThreadsAreAskedForByID() {
-        defer { UserDefaults.standard.removeObject(forKey: "knownClaudeProjectSessions") }
-        UserDefaults.standard.removeObject(forKey: "knownClaudeProjectSessions")
         fakeClaudeLogin(expiresIn: 3600)
         TestEnv.write(#"{"entries":[{"sessionId":"cse_t1","folders":["/Users/me/AgentFS"]}]}"#,
                       to: ClaudeApp.coworkFolder + "/acct/org/remote-session-spaces.json")

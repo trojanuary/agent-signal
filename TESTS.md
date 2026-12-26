@@ -165,6 +165,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | A13 | A Claude project thread's card takes the name the thread gave itself (the newest, also over the app's first title), else the heading of its first task list, else the coordinator's note. The card's second line is the Claude app's note on where the session stands, until you ask something new; pasted output is left out of the request line. A terminal session Claude Code hasn't named yet takes its Remote Control copy's name, and that copy still gets no card. | ⏳ |
 | A14 | A card you mark finished (✓) or stopped (■) stays that way when the Claude app or the cloud still reports it as before. It follows them again once the session does something new there: another status, or a new note on where it stands. A newer activity time alone doesn't count. | ⏳ |
 | A15 | A cloud card you hide stays hidden until the session does something new (the cloud's activity time moving on isn't enough), and one you remove for good isn't added again by the cloud or the Claude app. | ⏳ |
+| A16 | What you removed or hid survives reinstalling and updating: it is all kept in data.json (lists earlier versions kept in the app's settings move there). Removing a project keeps its cards and the project away, and a hidden card stays hidden when another card replaces it under a new id. | ⏳ |
 
 ### Cloud sessions (`CloudTests`)
 None of these go online. They check how the answers are read and shown.

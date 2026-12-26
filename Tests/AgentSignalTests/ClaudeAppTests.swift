@@ -101,8 +101,6 @@ final class ClaudeAppTests: AgentSignalTestCase {
     }
 
     func test_A06_claudeAppProjectsBecomeProjects() {
-        defer { UserDefaults.standard.removeObject(forKey: "knownClaudeProjectSessions") }
-        UserDefaults.standard.removeObject(forKey: "knownClaudeProjectSessions")
         let old = (1...6).map { #"{"sessionId":"session_old\#($0)","folders":["Old\#($0)"],"memoryEnabled":true}"# }
         func spaces(_ extra: [String]) {
             TestEnv.write(#"{"entries":[\#((old + extra).joined(separator: ","))]}"#,
@@ -514,5 +512,51 @@ final class ClaudeAppTests: AgentSignalTestCase {
         store.syncProjectThread(thread, folder: "Three-Hour-Research")
         store.syncCloud([thread], agent: .claude, home: TestEnv.home + "/.claude")
         XCTAssertNil(card("session_h"))
+    }
+
+    func test_A16_removedAndHiddenSurviveUpdates() {
+        defer {
+            UserDefaults.standard.removeObject(forKey: "removedSessions")
+            UserDefaults.standard.removeObject(forKey: "knownClaudeProjectSessions")
+        }
+        let store = Store(live: false)
+        func card(_ store: Store, _ id: String) -> Session? { store.data.sessions.first { $0.id == id } }
+
+        // The early app-record card was hidden: the card that replaces it stays hidden.
+        var local = Session(id: "ceb15f97", agent: .claude, machine: "Mac", folder: "/w/AgentFS", title: "AgentFS", runsIn: .ghostty)
+        local.status = .working
+        store.data.sessions.append(local)
+        var early = Session(id: "local_b0", agent: .claude, machine: "Mac", folder: "/w/AgentFS", title: "Solve it", runsIn: .claudeApp)
+        early.status = .working
+        early.hidden = true
+        store.data.sessions.append(early)
+        TestEnv.write(#"{"sessionId":"ceb15f97","hostSessionId":"local_b0","pid":1}"#, to: TestEnv.home + "/.claude/sessions/1.json")
+        store.mergeDuplicates()
+        XCTAssertEqual(store.data.sessions.map(\.id), ["ceb15f97"])
+        XCTAssertEqual(card(store, "ceb15f97")?.hidden, true)
+
+        // Removing a project remembers its cards, so the cloud adds neither them nor the project back.
+        let thread = Online.CloudSession(id: "session_p", title: "Mesh", repo: "", status: .finished,
+                                         created: now.addingTimeInterval(-600), lastActivity: now.addingTimeInterval(-60))
+        store.syncProjectThread(thread, folder: "Research")
+        store.remove(store.data.projects.first { $0.name == "Research" }!)
+        store.syncProjectThread(thread, folder: "Research")
+        XCTAssertNil(card(store, "session_p"))
+        XCTAssertNil(store.data.projects.first { $0.name == "Research" })
+
+        // Reinstalling or updating starts from the same data.json, so all of it holds.
+        let again = Store(live: false)
+        again.syncProjectThread(thread, folder: "Research")
+        XCTAssertNil(card(again, "session_p"))
+        XCTAssertEqual(card(again, "ceb15f97")?.hidden, true)
+
+        // Lists that earlier versions kept in the app's settings move into data.json.
+        UserDefaults.standard.set(["old_removed"], forKey: "removedSessions")
+        UserDefaults.standard.set(["space1"], forKey: "knownClaudeProjectSessions")
+        again.moveListsFromSettings()
+        XCTAssertTrue(again.wasRemoved("old_removed"))
+        XCTAssertTrue(again.wasRemoved("session_p"))
+        XCTAssertEqual(again.data.knownClaudeProjects, ["space1"])
+        XCTAssertNil(UserDefaults.standard.object(forKey: "removedSessions"))
     }
 }
