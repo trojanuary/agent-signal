@@ -136,6 +136,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | C10 | The status line helper still runs your own status line. | ✅ |
 | C11 | `AgentSignal install` and `uninstall` from the command line work. | ✅ |
 | C12 | The popover and main window draw without crashing. | ✅ |
+| C13 | A Codex permission request that Codex's own reviewer answers ("Approve for me", read from the end of the session log) keeps the card Working with no alert; one you answer yourself is Needs you. | ⏳ |
 
 ### opencode (`OpenCodeTests`)
 | Test | Checks | Result |
