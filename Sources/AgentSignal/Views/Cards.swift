@@ -547,6 +547,14 @@ struct UsageCard: View {
         .onDrag {
             store.draggedAccount = account.id
             return NSItemProvider(object: account.id.uuidString as NSString)
+        } preview: {
+            // Just the name: a copy of the whole card is see-through and hard to read over the others.
+            HStack(spacing: 8) {
+                AgentIcon(agent: account.agent, account: account, size: 18)
+                Text(account.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text)
+            }
+            .padding(9)
+            .background(Theme.cardSelected, in: RoundedRectangle(cornerRadius: 12))
         }
         .dropDestination(for: String.self) { _, _ in
             store.draggedAccount = nil
