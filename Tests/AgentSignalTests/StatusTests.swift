@@ -97,4 +97,40 @@ final class StatusTests: AgentSignalTestCase {
         store.expireSnoozes(now: now.addingTimeInterval(7200))
         XCTAssertTrue(store.snoozes.isEmpty, "run-out snoozes are dropped")
     }
+
+    @MainActor func test_S09_aHiddenAlertStaysHiddenUntilSomethingReallyChanges() {
+        UserDefaults.standard.removeObject(forKey: "hiddenAttention")
+        defer { UserDefaults.standard.removeObject(forKey: "hiddenAttention") }
+        let store = Store(live: false)
+        let reset = Date().addingTimeInterval(86400)
+        store.data.accounts = [Account(agent: .codex, configDir: "/c")]
+        func limit(resets: Date) { store.data.accounts[0].usage = [UsageWindow(name: "Weekly", usedPercent: 93, resetsAt: resets)] }
+        func shows(_ prefix: String) -> Bool { store.attention.contains { $0.id.hasPrefix(prefix) } }
+
+        // A limit: the reset time read a few minutes off doesn't bring it back; the next window does.
+        limit(resets: reset)
+        store.hideAttention(store.attention.first { $0.id.hasPrefix("usage ") }!)
+        for minutes in [-40.0, -3, 2, 40] {
+            limit(resets: reset.addingTimeInterval(minutes * 60))
+            XCTAssertFalse(shows("usage "), "reset read \(minutes) minutes off")
+        }
+        limit(resets: reset.addingTimeInterval(7 * 86400))
+        XCTAssertTrue(shows("usage "), "a new week")
+
+        // Stopped sessions: one leaving the list doesn't bring the line back; a new one joining does.
+        func stopped(_ id: String, daysAgo: Double) {
+            var s = Session(id: id, agent: .codex, machine: "m", folder: "/w", title: id)
+            s.status = .stopped
+            s.statusSince = Date().addingTimeInterval(-daysAgo * 86400)
+            store.data.sessions.append(s)
+        }
+        stopped("old1", daysAgo: 5)
+        stopped("old2", daysAgo: 3)
+        store.hideAttention(store.attention.first { $0.id.hasPrefix("stopped") }!)
+        XCTAssertFalse(shows("stopped"))
+        store.remove(store.data.sessions.first { $0.id == "old2" }!)
+        XCTAssertFalse(shows("stopped"), "fewer of the same sessions")
+        stopped("old3", daysAgo: 2.5)
+        XCTAssertTrue(shows("stopped"), "another session joined")
+    }
 }

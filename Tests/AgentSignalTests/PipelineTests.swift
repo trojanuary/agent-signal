@@ -449,7 +449,7 @@ final class PipelineTests: AgentSignalTestCase {
         let item = store.attention.first { $0.text.contains("Weekly 100%") }!
         store.hideAttention(item)
         XCTAssertFalse(store.attention.contains { $0.text.contains("Weekly 100%") })
-        store.data.accounts[0].usage[0].resetsAt = Date().addingTimeInterval(2000)   // a new window
+        store.data.accounts[0].usage[0].resetsAt = Date().addingTimeInterval(1000 + 5 * 3600)   // the next 5-hour window
         XCTAssertTrue(store.attention.contains { $0.text.contains("Weekly 100%") }, "a new window brings it back")
         store.data.accounts[0].usage[0].resetsAt = Date().addingTimeInterval(-60)
         XCTAssertFalse(store.attention.contains { $0.text.contains("Weekly 100%") }, "a limit that has reset is no longer an alert")
