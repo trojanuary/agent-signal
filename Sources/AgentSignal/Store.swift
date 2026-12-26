@@ -32,6 +32,7 @@ final class Store {
         if live, Bundle.main.bundlePath.hasSuffix(".app") { FromAgentDeck.moveSettingsAndHooks() }
         load()
         guard live else { return }
+        moveListsFromSettings()
         Store.current = self
         if Online.offline { Demo.decorate(self) }   // demo screenshots only
         if data.accounts.isEmpty { discoverAccounts() }
@@ -317,17 +318,21 @@ final class Store {
     }
 
     /// Removed for good: the Claude app's and the cloud's lists still have it, so its id is kept
-    /// (the newest 500) and they don't add it again (see wasRemoved).
+    /// (the newest 2000) and they don't add it again (see wasRemoved).
     func remove(_ session: Session) {
         data.sessions.removeAll { $0.id == session.id }
-        let removed = UserDefaults.standard.stringArray(forKey: "removedSessions") ?? []
-        UserDefaults.standard.set(Array((removed + [session.id]).suffix(500)), forKey: "removedSessions")
+        rememberRemoved([session.id])
         save()
     }
-    func wasRemoved(_ id: String) -> Bool { UserDefaults.standard.stringArray(forKey: "removedSessions")?.contains(id) == true }
+    func wasRemoved(_ id: String) -> Bool { data.removedSessions?.contains(id) == true }
+    private func rememberRemoved(_ ids: [String]) {
+        data.removedSessions = Array(((data.removedSessions ?? []) + ids).suffix(2000))
+    }
     func remove(_ account: Account) { data.accounts.removeAll { $0.id == account.id }; save() }
 
+    /// Its sessions are remembered as removed too, or the next sync would add them, and the project, back.
     func remove(_ project: Project) {
+        rememberRemoved(data.sessions.filter { $0.projectID == project.id }.map(\.id))
         data.projects.removeAll { $0.id == project.id }
         data.sessions.removeAll { $0.projectID == project.id }
         save()
@@ -472,8 +477,7 @@ final class Store {
     func syncClaudeProjects() {
         let spaces = ClaudeApp.projectSpaces()
         guard !spaces.isEmpty else { return }
-        let key = "knownClaudeProjectSessions"
-        let known = UserDefaults.standard.stringArray(forKey: key).map(Set.init) ?? Set(spaces.dropLast(5).map(\.id))
+        let known = data.knownClaudeProjects.map(Set.init) ?? Set(spaces.dropLast(5).map(\.id))
         for space in spaces where !known.contains(space.id) {
             var project = data.projects.first(where: { $0.name == space.name }) ?? Project(name: space.name)
             project.claudeProject = true
@@ -496,7 +500,7 @@ final class Store {
             data.sessions.append(s)
             save()
         }
-        UserDefaults.standard.set(spaces.map(\.id), forKey: key)
+        if data.knownClaudeProjects != spaces.map(\.id) { data.knownClaudeProjects = spaces.map(\.id); save() }
         // Earlier versions made a second card when a project was opened again: keep only the newest.
         var seen = Set<UUID>()
         let before = data.sessions.count
@@ -537,7 +541,7 @@ final class Store {
         var changed = false
         for r in ClaudeApp.running() {
             guard data.sessions.contains(where: { $0.id == r.sessionId }) else { continue }
-            if let host = r.hostSessionId, host != r.sessionId { changed = removeSession(id: host) || changed }
+            if let host = r.hostSessionId, host != r.sessionId { changed = replace(host, with: r.sessionId) || changed }
             let i = data.sessions.firstIndex { $0.id == r.sessionId }!
             let before = data.sessions[i]
             if let bridge = r.bridgeSessionId.map(ClaudeApp.bridgeTail) { data.sessions[i].bridgeID = bridge }
@@ -572,10 +576,13 @@ final class Store {
                 changed = true
             }
         }
-        let bridges = Set(data.sessions.compactMap(\.bridgeID))
-        let before = data.sessions.count
-        data.sessions.removeAll { $0.runsIn == .cloud && $0.bridgeID == nil && bridges.contains(ClaudeApp.bridgeTail($0.id)) }
-        if changed || data.sessions.count != before { save() }
+        // The cloud's copy of a session that runs here goes; the card here keeps it if you hid it.
+        for local in data.sessions where local.bridgeID != nil {
+            for copy in data.sessions where copy.runsIn == .cloud && copy.bridgeID == nil && ClaudeApp.bridgeTail(copy.id) == local.bridgeID {
+                changed = replace(copy.id, with: local.id) || changed
+            }
+        }
+        if changed { save() }
     }
 
     /// When each transcript was last read for a name, so a file is read again only after it changed.
@@ -698,10 +705,20 @@ final class Store {
              category: Store.stoppedCategory)
     }
 
-    private func removeSession(id: String) -> Bool {
-        let before = data.sessions.count
-        data.sessions.removeAll { $0.id == id }
-        return data.sessions.count != before
+    /// Drops a card that another one stands in for. A card you hid stays hidden as the other one:
+    /// with no card yet under the new id it just takes that id, otherwise the hiding is copied over.
+    private func replace(_ oldID: String, with newID: String) -> Bool {
+        guard let old = data.sessions.firstIndex(where: { $0.id == oldID }) else { return false }
+        if let new = data.sessions.firstIndex(where: { $0.id == newID }) {
+            if data.sessions[old].hidden == true, data.sessions[new].hidden != true {
+                dismiss(&data.sessions[new])
+                data.sessions[new].hidden = true
+            }
+            data.sessions.remove(at: old)
+        } else {
+            data.sessions[old].id = newID
+        }
+        return true
     }
 
     func syncClaudeApp() {
@@ -712,7 +729,7 @@ final class Store {
         var changed = false
         for f in found {
             // Read once before the app knew the Claude Code id: that early card goes, this one stays.
-            if f.recordID != f.id, !f.recordID.isEmpty { changed = removeSession(id: f.recordID) || changed }
+            if f.recordID != f.id, !f.recordID.isEmpty { changed = replace(f.recordID, with: f.id) || changed }
             let machine = f.sshHost ?? machineName
             if let i = data.sessions.firstIndex(where: { $0.id == f.id }) {
                 var s = data.sessions[i]
@@ -732,7 +749,7 @@ final class Store {
                 if s != before { data.sessions[i] = s; changed = true }
             } else {
                 // Like opencode: don't add old, finished sessions on first sight.
-                guard f.status != .stopped, !wasRemoved(f.id) else { continue }
+                guard f.status != .stopped, !wasRemoved(f.id), !wasRemoved(f.recordID) else { continue }
                 let fallback = f.cowork ? "Cowork" : (f.folder as NSString).lastPathComponent
                 var s = Session(id: f.id, agent: .claude, accountID: account.id, machine: machine, folder: f.folder,
                                 title: !f.title.isEmpty ? f.title : !f.firstAsk.isEmpty ? f.firstAsk : fallback, runsIn: .claudeApp, started: f.created)
@@ -1621,6 +1638,17 @@ final class Store {
         for i in data.sessions.indices where ClaudeApp.isPlaceholder(data.sessions[i].title) {
             data.sessions[i].title = (data.sessions[i].folder as NSString).lastPathComponent
         }
+    }
+
+    /// Earlier versions kept these two lists in the app's settings; they now live in data.json with the rest.
+    func moveListsFromSettings() {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: "removedSessions") != nil || defaults.object(forKey: "knownClaudeProjectSessions") != nil else { return }
+        if let old = defaults.stringArray(forKey: "removedSessions") { rememberRemoved(old.filter { !wasRemoved($0) }) }
+        if data.knownClaudeProjects == nil { data.knownClaudeProjects = defaults.stringArray(forKey: "knownClaudeProjectSessions") }
+        defaults.removeObject(forKey: "removedSessions")
+        defaults.removeObject(forKey: "knownClaudeProjectSessions")
+        save()
     }
 
     func save() {
