@@ -517,11 +517,17 @@ struct UsageCard: View {
                     }
                 }
             }
-            if account.agent == .claude, account.configDir == Paths.home + "/.claude", store.claudeSignInExpired {
-                Label("Claude Code's sign-in has expired, so these numbers can't update. Run claude once in Terminal, then click ↻.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
-                    .fixedSize(horizontal: false, vertical: true)
+            if account.agent == .claude, account.configDir == Paths.home + "/.claude" {
+                if store.claudeSignInExpired {
+                    Label("Claude Code's sign-in has expired, so these numbers can't update. Run claude once in Terminal, then click ↻.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if store.claudeUsagePaused {
+                    Text("Updates again the next time Claude Code runs in Terminal.")
+                        .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if account.currentUsage.isEmpty, accessAsk {
                 accessBanner

@@ -56,16 +56,16 @@ final class FakeLoginTests: AgentSignalTestCase {
         XCTAssertEqual(request?.value(forHTTPHeaderField: "Authorization"), "Bearer fake-token-123", "uses the login from the file")
     }
 
-    func test_L02_expiredClaudeLoginSendsNothing() {
+    func test_L02_oldClaudeTokenSendsNothingAndGivesNoAlert() {
         fakeClaudeLogin(expiresIn: -60)
         let store = Store(live: false)
         store.discoverAccounts()
         store.fetchLiveClaudeUsage(now: true)
         store.fetchCloudSessions(now: true)
         pause(1)
-        XCTAssertTrue(FakeServer.requests.isEmpty, "an expired login is never sent; AgentSignal waits for Claude Code to renew it")
-        XCTAssertTrue(store.claudeSignInExpired, "and the card says why it isn't updating")
-        XCTAssertTrue(store.attention.contains { $0.text == "Claude Code's sign-in has expired" })
+        XCTAssertTrue(FakeServer.requests.isEmpty, "an old token is never sent; AgentSignal waits for Claude Code to renew it")
+        XCTAssertTrue(store.claudeUsagePaused, "the card says why it isn't updating")
+        XCTAssertFalse(store.attention.contains { $0.id.hasPrefix("claude sign-in") }, "it happens every day, so it's no alert")
     }
 
     func test_L12_nothingIsSentBeforeSetupIsDone() {
