@@ -419,4 +419,15 @@ final class CodexDayTests: ReplayTestCase {
         codex("Interrupt", folder: "/work/web"); app("SessionEnd", "c", folder: "/work/web/docs"); tick()
         expect("web: finished", "Docs: stopped")
     }
+
+    // You press Esc in the middle of a turn. That is not news: you did it yourself.
+    func test_interruptingATurnYourselfGivesNoFinishedAlert() {
+        XCTExpectFailure("Known issue 79: Pressing Esc in Codex gives a Finished alert")
+        codex("SessionStart", more: ["source": "startup"]); tick()
+        codex("UserPromptSubmit", ask: "Rewrite the parser"); tick()
+        codex("PreToolUse"); tick()
+        codex("Interrupt"); tick()
+        expect("app: finished")
+        XCTAssertEqual(store.unread, [], "no 'Finished, ready for review' for a turn you cut off")
+    }
 }

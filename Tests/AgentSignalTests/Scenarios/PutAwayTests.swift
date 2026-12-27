@@ -249,4 +249,12 @@ final class PutAwayTests: ReplayTestCase {
         codex("Stop"); tick()
         XCTAssertEqual(store.usageAccounts.count, 0); expect("app: finished")
     }
+
+    // Hide a busy project with three cards; one asks a question. The whole project is back.
+    func test_aQuestionInAHiddenProjectShowsTheWholeProjectAgain() {
+        claude("Stop", "a"); codex("Stop", "b"); claude("UserPromptSubmit", "c", ask: "Go"); tick()
+        store.setHidden(store.data.projects[0], true); expect()
+        claude("PermissionRequest", "c", tool: "Bash", input: "ls"); tick()
+        XCTAssertEqual(Set(store.sessions.map(\.id)), ["a", "b", "c"])
+    }
 }

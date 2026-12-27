@@ -132,7 +132,7 @@ final class RandomReplayTests: ReplayTestCase {
         "restartForgetsPutAway",           // issue 15
         "putAwayGoesByTheCard",            // issue 16
         "codexAccountGoneAfterRestart",    // issue 37
-        "removedCloudCardNeverReturns",    // by design for now
+        "removedCloudCardNeverReturns",    // issue 77
         "hiddenProjectIgnoresCloudTurn",   // issue 17
     ]
 
@@ -174,6 +174,18 @@ final class RandomReplayTests: ReplayTestCase {
         claude("Stop"); tick()
         expect("app: finished")
         XCTAssertEqual(store.unread, ["s1"])
+    }
+
+    // You remove a finished Codex cloud task's card. Later you send the task a follow-up: its card comes back, as a removed terminal session's does.
+    func test_removedCloudTaskComesBackWithANewTurn() {
+        XCTExpectFailure("Known issue 77: A removed Codex cloud task never returns, even when you send it a follow-up")
+        store.syncCloud([cloud("t1", .finished, minutesAgo: 30)], agent: .codex, home: codexHome)
+        expect("t1: finished")
+        store.remove(card("t1")!)
+        store.syncCloud([cloud("t1", .finished, minutesAgo: 30)], agent: .codex, home: codexHome)
+        expect(because: "nothing new there: it stays removed")
+        store.syncCloud([cloud("t1", .working)], agent: .codex, home: codexHome)
+        expect("t1: working", because: "a new turn there is your new request")
     }
 
     // MARK: One story

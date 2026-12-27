@@ -486,4 +486,16 @@ final class ClaudeDayTests: ReplayTestCase {
         expect("app: finished")
         XCTAssertEqual(store.unread, ["s1"])
     }
+
+    // You remove a card in the middle of a turn, and then Claude asks for permission.
+    func test_aRemovedCardThatAsksForPermissionComesBack() {
+        XCTExpectFailure("Known issue 75: A removed card stays away when its session asks for permission")
+        claude("UserPromptSubmit", ask: "Fix the login bug", pid: getpid()); claudeSays("busy"); tick()
+        store.remove(card("s1")!)
+        claude("PreToolUse", pid: getpid()); claude("PostToolUse", pid: getpid()); tick()
+        expect(because: "the rest of the turn doesn't bring it back")
+        claude("PermissionRequest", tool: "Bash", input: "git push", pid: getpid()); tick()
+        expect("app: needsYou (Allow Bash: git push?)", because: "Claude is waiting for you and nothing else says so")
+        XCTAssertEqual(waiting, 1)
+    }
 }

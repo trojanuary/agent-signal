@@ -363,4 +363,16 @@ final class ClaudeUsageTests: ReplayTestCase {
         XCTAssertEqual(bars, ["Weekly 91%"])
         XCTAssertEqual(limitLines, ["Weekly 91% used"])
     }
+
+    // With live usage off, after an extra-usage grant the terminal you use reports less, and the bar follows it.
+    func test_withOnlyTheStatusLineAGrantLowersTheBar() {
+        XCTExpectFailure("Known issue 80: With live usage off, a lower number from the terminal you use doesn't lower the bar")
+        UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
+        let five = inHours(3)
+        statusLine(five: (96, five)); tick()
+        letTimePass(hours: 0.5)
+        statusLine(five: (40, five - 1800)); tick()
+        statusLine(five: (42, five - 1800)); tick()
+        XCTAssertEqual(bars, ["5-hour 42%"])
+    }
 }

@@ -334,4 +334,29 @@ final class ProjectLifeTests: ReplayTestCase {
         XCTAssertEqual(names, ["app"])
         XCTAssertEqual(store.sessions.count, 3)
     }
+
+    // You keep a second clone of the same repo: one project per repo.
+    func test_secondCloneOfARepoJoinsItsProject() {
+        XCTExpectFailure("Known issue 78: A second clone or a moved repo gets a new project")
+        gitRepo(code + "/app", remote: "acme/app"); gitRepo(Paths.home + "/review/app", remote: "acme/app")
+        realClaude("UserPromptSubmit", "a", folder: code + "/app")
+        realClaude("UserPromptSubmit", "b", folder: Paths.home + "/review/app")
+        XCTAssertEqual(names, ["app"])
+    }
+
+    // You rename and drag a project, then move the repo's folder on disk: it is still your project, in its place.
+    func test_movedRepoKeepsYourProjectNameAndPlace() {
+        XCTExpectFailure("Known issue 78: A second clone or a moved repo gets a new project")
+        let old = code + "/app", new = Paths.home + "/work/app"
+        gitRepo(old, remote: "acme/app")
+        realClaude("UserPromptSubmit", "a", folder: old); realClaude("Stop", "a", folder: old)
+        claude("UserPromptSubmit", "z", folder: "/work/blog", ask: "x"); tick()
+        var p = named("app"); p.name = "Shop"; store.update(p)
+        store.moveProject(named("Shop").id, before: named("blog").id)
+        try! FileManager.default.createDirectory(atPath: Paths.home + "/work", withIntermediateDirectories: true)
+        try! FileManager.default.moveItem(atPath: old, toPath: new)
+        restart()
+        realClaude("UserPromptSubmit", "b", folder: new)
+        XCTAssertEqual(names, ["Shop", "blog"])
+    }
 }

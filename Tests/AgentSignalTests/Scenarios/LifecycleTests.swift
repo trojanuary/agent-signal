@@ -494,4 +494,18 @@ final class LifecycleTests: ReplayTestCase {
         XCTAssertEqual(store.data.accounts.filter { $0.agent == .claude }.count, 1)
         XCTAssertEqual(store.data.projects.count, 2)
     }
+
+    // AgentSignal is closed (an update is replacing it). In those seconds Claude asks for permission and
+    // is still waiting when the app is back. That is news: you should get the alert you would have got.
+    func test_questionStillWaitingWhenTheAppOpensIsAlerted() {
+        XCTExpectFailure("Known issue 76: A question asked while AgentSignal was closed gives no alert when it opens")
+        claude("UserPromptSubmit", ask: "Deploy"); tick()
+        expect("app: working")
+        claude("PermissionRequest", tool: "Bash", input: "npm publish")
+        restart()
+        expect("app: needsYou (Allow Bash: npm publish?)")
+        XCTAssertEqual(waiting, 1)
+        tick()
+        XCTAssertEqual(store.unread, ["s1"], "a question that is still open got no alert because it arrived while the app was closed")
+    }
 }

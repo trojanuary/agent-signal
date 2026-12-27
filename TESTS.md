@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**608 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-27.
+**616 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-27.
 
 ## What each test checks
 
@@ -249,27 +249,27 @@ above each test tells its story.
 | `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 13 |
 | `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 16 |
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 2 |
-| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 24 | 4 |
+| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 5 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 22 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 18 | 9 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 10 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 16 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 16 |
-| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 25 | 13 |
+| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 14 |
 | `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 5 |
 | `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 7 |
 | `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 7 |
-| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 22 | 3 |
+| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 4 |
 | `LiveAppTests` | Stories first seen by clicking around in the running app | 8 | 5 |
 | `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 14 |
 | `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 6 |
-| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 26 | 16 |
-| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 21 | 9 |
-| `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 4 | 2 |
+| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 18 |
+| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 9 |
+| `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 3 |
 | `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 6 |
 
 ## Known issues
 
-191 of the 408 scenarios show something that is wrong today. Each has a line such as
+198 of the 416 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 7: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 7` to find an issue's tests.
 
@@ -349,6 +349,12 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | 72 | Low | The menu bar number is late when a session reaches two days | Store.swift | 1 |
 | 73 | Low | Names stop at "e.g.", and typed `&amp;` becomes `&` | ClaudeApp.swift | 2 |
 | 74 | Low | Deleting an opencode session AgentSignal never showed adds a hidden card | Store.swift apply | 1 |
+| 75 | Medium | A removed card stays away when its session asks for permission | Store.swift apply | 1 |
+| 76 | Medium | A question asked while AgentSignal was closed gives no alert when it opens | Store.swift notify | 1 |
+| 77 | Medium | A removed Codex cloud task never returns, even when you send it a follow-up | Store.swift syncCloud | 1 |
+| 78 | Medium | A second clone or a moved repo gets a new project | Store.swift projectFor | 2 |
+| 79 | Low | Pressing Esc in Codex gives a Finished alert | Store.swift notify | 1 |
+| 80 | Low | With live usage off, a lower number from the terminal you use doesn't lower the bar | Store.swift usage | 1 |
 
 ## Bugs these tests found (all fixed)
 
