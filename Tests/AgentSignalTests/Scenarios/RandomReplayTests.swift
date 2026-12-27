@@ -56,6 +56,7 @@ private struct Card {
     var cloud = false           // a Codex cloud task or a Claude project thread: only their lists say what it does
     var report = ""             // the list's latest note on where it stands
     var turns = 0               // how many of its turns the card has seen
+    var at = Date()             // its last activity when the app last looked
     var dismissed: (was: SessionStatus, report: String)?   // what the list said when you marked or hid it
 }
 
@@ -111,6 +112,7 @@ final class RandomReplayTests: ReplayTestCase {
     private var running: Set<Int32> = []
     private var since: [String: Date] = [:]      // each card's statusSince after the last step
     private var counter = 0
+    private var lookedIn: Store?                 // the running app that last read the cloud lists
 
     /// Differences between the rules and the app that are already reported as their own failing tests below.
     /// With one of these on, the model expects what the app does today, so the random run finds the next thing.
@@ -127,9 +129,7 @@ final class RandomReplayTests: ReplayTestCase {
     }
 
     /// Known issues the random stories leave out (numbers as in TESTS.md). Take one out when it is fixed, and they check it too.
-    private static let allKnown: Set<String> = [
-        "codexAccountGoneAfterRestart",    // issue 37
-    ]
+    private static let allKnown: Set<String> = []
 
     // MARK: What the random stories found, each reduced to its shortest story
 
@@ -644,6 +644,8 @@ final class RandomReplayTests: ReplayTestCase {
         }
         for t in clouds where t.thread { store.syncProjectThread(row(t), folder: t.home) }
         guard model else { return }
+        let firstLook = lookedIn !== store   // since the app was opened
+        lookedIn = store
         for t in clouds {
             if !t.listed {
                 // Off its list: stopped, whatever you marked it.
@@ -664,7 +666,7 @@ final class RandomReplayTests: ReplayTestCase {
                 }()
                 var c = Card(title: t.title, project: project)
                 if !t.thread || t.status == .working { projects[project].hidden = false }   // new work in it
-                c.cloud = true; c.didWork = true; c.report = t.report; c.turns = t.turns
+                c.cloud = true; c.didWork = true; c.report = t.report; c.turns = t.turns; c.at = t.at
                 set(&c, t.id, t.status, alert: true)
                 want[t.id] = c
                 continue
@@ -674,14 +676,22 @@ final class RandomReplayTests: ReplayTestCase {
             // A new turn is your new request: it shows a project you hid, like a request to any other agent.
             if t.turns > c.turns { projects[c.project].hidden = false }
             c.turns = t.turns
+            // Working again after hours of silence while the app was closed is a new turn too.
+            let longSilence = t.at.timeIntervalSince(c.at) > 2 * 3600
+            let afterSilence = firstLook && t.status == .working && longSilence
+            c.at = t.at
             if let d = c.dismissed {
                 // It stays as you left it until it does something new: another status, or a new note.
-                let new = t.status != d.was || (!t.report.isEmpty && t.report != d.report)
+                let new = t.status != d.was || (!t.report.isEmpty && t.report != d.report) || afterSilence
                 if new, t.status == .stopped {
                     // Going quiet isn't new: the card says stopped and stays as it is.
                     if c.status != .stopped { set(&c, t.id, .stopped, alert: false) }
                     c.dismissed!.was = .stopped
-                } else if new, t.status == .finished, c.hidden, d.was == .working || d.was == .starting {
+                } else if new, t.status == .working, c.hidden, t.thread, d.was == .needsYou, !longSilence {
+                    // Nor is that turn going on once you answered its question.
+                    set(&c, t.id, .working, alert: false)
+                    c.dismissed = (.working, t.report.isEmpty ? d.report : t.report)
+                } else if new, t.status == .finished, c.hidden, d.was == .working || d.was == .starting || (t.thread && d.was == .needsYou && !longSilence) {
                     // Nor is the end of the turn you hid it in.
                     set(&c, t.id, .finished, alert: false)
                     c.dismissed = (.finished, t.report.isEmpty ? d.report : t.report)
@@ -717,6 +727,7 @@ final class RandomReplayTests: ReplayTestCase {
         for id in since.keys { since[id]! -= hours * 3600 }
         for id in want.keys { want[id]!.snoozed?.secondsLeft -= hours * 3600 }
         for i in clouds.indices { clouds[i].at -= hours * 3600 }
+        for id in want.keys { want[id]!.at -= hours * 3600 }
     }
 
     // MARK: The model: what each card should show

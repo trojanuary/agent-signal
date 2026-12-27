@@ -246,68 +246,35 @@ above each test tells its story.
 
 | File | Stories about | Tests | Known issues |
 | --- | --- | --- | --- |
-| `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 5 |
-| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 10 |
-| `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 1 |
-| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 1 |
-| `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 12 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 8 |
-| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 12 |
-| `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 9 |
-| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 10 |
-| `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 4 |
-| `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 7 |
-| `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 5 |
-| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 2 |
-| `LiveAppTests` | Stories first seen by clicking around in the running app | 8 | 3 |
-| `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 6 |
-| `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 1 |
-| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 9 |
-| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 1 |
+| `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 0 |
+| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 6 |
+| `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 0 |
+| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 0 |
+| `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 4 |
+| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
+| `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
+| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
+| `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 0 |
+| `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 0 |
+| `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 0 |
+| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 0 |
+| `LiveAppTests` | Stories first seen by clicking around in the running app | 8 | 0 |
+| `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 1 |
+| `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 0 |
+| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 0 |
+| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 4 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 2 |
 
 ## Known issues
 
-110 of the 416 scenarios show something that is wrong today. Each has a line such as
-`XCTExpectFailure("Known issue 7: …")`, so the suite passes. When you fix the issue, the test fails
-until you delete that line, and from then on it guards the fix. Search for `Known issue 7` to find an issue's tests.
+13 of the 416 scenarios show something that is wrong today. Each has a line such as
+`XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
+until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
 
 | # | Severity | What goes wrong | Where | Tests |
 | --- | --- | --- | --- | --- |
-| 31 | Medium | An allowed command still says Needs you until it ends | Store.swift | 2 |
-| 32 | Medium | Allow and Deny stay on a card that can't be answered anymore | Store.swift setStatus, Cards.swift | 1 |
-| 33 | Medium | The same limit alerts again, or loses its snooze, when its reset time moves a little | Store.swift limit alerts, snoozeKey | 3 |
-| 34 | Medium | Old limits from an idle terminal or a closed app replace newer ones | Store.swift usage | 7 |
-| 35 | Medium | The stopped-sessions reminder repeats or loses its snooze when one card goes | Store.swift attention | 3 |
-| 36 | Medium | An Esc from hours ago says "finished now" | Store.swift syncClaudeCode | 1 |
-| 37 | Medium | Codex accounts without a plan, or added by hand, disappear at every restart | Store.swift load | 4 |
-| 38 | Medium | Removing, adding back or naming Codex rows mixes up Personal and Business | Store.swift Codex accounts | 4 |
-| 39 | Medium | The account you pick for a chat is changed back | Store.swift Codex accounts | 1 |
-| 40 | Medium | Chats from a second Codex folder lose their title, their card or Resume | Store.swift, Actions.swift | 3 |
-| 41 | Medium | A Codex chat that runs for weeks stops updating the limits | Usage reader | 1 |
-| 42 | Medium | A card you moved to another project jumps back | Store.swift | 4 |
-| 43 | Medium | Renaming or moving a chat in the Codex app doesn't reach its card | Store.swift syncCodex | 4 |
-| 44 | Medium | Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted | GitRepo.swift, Store.swift projectFor | 8 |
-| 45 | Medium | opencode's own session names don't reach the card | Store.swift syncOpenCode | 2 |
-| 46 | Medium | A locked, rebuilt or slightly late opencode database stops working cards | OpenCode.swift | 3 |
-| 47 | Medium | A waiting card you hid returns as soon as you answer it | Store.swift follow | 2 |
-| 48 | Medium | Names given in the Claude app don't reach the card | Store.swift syncClaudeApp | 3 |
-| 49 | Medium | Remote Control's cleanup hides cards you brought back, and loses a name you gave | Store.swift | 2 |
-| 50 | Medium | Open goes to the Claude app for a session you continued in Terminal | Store.swift syncClaudeApp | 1 |
-| 51 | Medium | A snoozed card stays asleep when a different question comes | Store.swift follow | 2 |
-| 52 | Medium | The Claude app's notes are shown late, or not used | Store.swift syncClaudeApp, ClaudeApp.swift | 4 |
-| 53 | Medium | Cloud threads that were quiet, or behind 30 newer ones, are no longer followed | Store.swift, Online.swift | 4 |
-| 54 | Medium | Cloud cards you hid, removed or marked return without anything new | Store.swift syncCloud, follow | 4 |
-| 55 | Medium | Codex cloud tasks: a failed one says Finished, and an older one that still runs says Stopped | Online.swift | 2 |
-| 56 | Medium | An expired sign-in is silent when only Cloud sessions is on | Online.swift | 1 |
-| 57 | Medium | Half an emoji or a broken character drops the whole event | HookCLI.swift | 4 |
-| 58 | Medium | Very long commands and error messages are kept whole | HookCLI.swift | 2 |
-| 59 | Medium | Events that arrive out of order leave a finished card Working | Store.swift apply | 5 |
-| 60 | Medium | Codex chats disappear when Codex's list can't be read, or when you show a deleted one | Store.swift syncCodex | 2 |
-| 61 | Medium | Connecting handles some settings files badly: links, empty files, a deleted status line | HookInstaller.swift | 4 |
-| 62 | Medium | A name you type is overwritten by the agent's next event | Store.swift apply | 2 |
-| 63 | Medium | A pasted 64 KB first request or a cut-off rename loses the name | ClaudeApp.swift | 2 |
 | 64 | Low | An alert and its bar can differ by 1% | Store.swift | 1 |
 | 65 | Low | The 5-hour bar moves below Weekly after it was away | Store.swift usage | 1 |
 | 66 | Low | A config folder written with a slash at the end becomes a second account | Store.swift | 1 |

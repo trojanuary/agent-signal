@@ -99,7 +99,7 @@ A few things that may surprise you:
 - **Projects are matched by their GitHub repo, not only by name.** Cloud sessions of a repo and
   sessions in its folder or a worktree share one project, also after you rename it. Two repos with
   the same name but another owner stay apart. For this the hook helper reads `.git/config` in the
-  session's folder; it runs no git command and keeps only the repo's `owner/name`.
+  session's folder or the nearest folder above it, up to your home folder; it runs no git command and keeps only the repo's `owner/name`.
 - **Rename any card** with the pencil that appears next to its name when you point at the card. Your name stays, whatever the agent calls
   the session later.
 - **What you hide or remove stays away.** A session you hid comes back when you send it a new

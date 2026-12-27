@@ -134,6 +134,17 @@ struct Session: Codable, Identifiable, Hashable {
     var title: String
     /// True once you rename it, so the agent's own title no longer replaces yours.
     var renamed: Bool?
+    /// True once you pick its project yourself, so nothing moves it to another one.
+    var moved: Bool?
+    /// True once you pick its account yourself.
+    var pickedAccount: Bool?
+    /// True once you bring it back with Show, so AgentSignal's own cleanups don't hide it again.
+    var keepShown: Bool?
+    /// The agent's config folder it was started with (~/.codex-work …). Two folders can share one account.
+    var configDir: String?
+    /// The title the Claude app last gave it, and the Codex project it was last in. Only a change there reaches the card.
+    var appTitle: String?
+    var codexProject: String?
     /// The title is our guess (a Claude project thread's first request), so the app's own title
     /// replaces it when one comes.
     var guessedTitle: Bool?
@@ -144,6 +155,9 @@ struct Session: Codable, Identifiable, Hashable {
     /// The Claude app's one-line note on where the session stands after its latest turn. Shown
     /// instead of your request while it is current.
     var lastReport: String?
+    /// Which note that is, and the one that was there when you sent your latest request: that one is about an older turn.
+    var noteID: String?
+    var oldNoteID: String?
     /// On a grey cloud card: when one of its cloud sessions last ran a command on this Mac.
     var lastCommand: Date?
     /// false from a session's first hook event until the agent is asked something. A session that
@@ -177,11 +191,15 @@ struct Session: Codable, Identifiable, Hashable {
         var id: String?
         /// The tool call it is about (see HookCLI.toolCall).
         var toolCall: String?
+        /// The hook helper that waits for your answer. Once it is gone, Allow and Deny do nothing.
+        var helperPid: Int32?
     }
     var waitingFor: String? { requests?.first?.text }
     var pendingDecisionID: String? { requests?.first?.decisionID }
     /// The turn ended on an error, so the agent is idle but the card still needs you.
     var endedOnError: Bool?
+    /// Needs you because the Claude app's or the cloud's record says so, not because of a hook event.
+    var waitsInApp: Bool { status == .needsYou && requests == nil && endedOnError != true }
     var note: String = ""
     /// Hidden from the lists until the agent does something again in this session.
     var hidden: Bool?
@@ -203,6 +221,9 @@ struct UsageWindow: Codable, Hashable {
 
     /// The reset time to the nearest minute. Two answers about one window can differ by a fraction of a second.
     var resetMinute: Double { ((resetsAt?.timeIntervalSince1970 ?? 0) / 60).rounded() * 60 }
+
+    /// Two sources can read the reset time of one window a few minutes apart.
+    func isSameWindow(as other: UsageWindow) -> Bool { name == other.name && abs(resetMinute - other.resetMinute) <= 600 }
 
     /// How long the window lasts, from its name ("5-hour", "Weekly", "Weekly Fable", "Monthly"). Nil for others.
     var length: TimeInterval? {
@@ -233,6 +254,8 @@ struct Account: Codable, Identifiable, Hashable {
     var id = UUID()
     var agent: AgentKind
     var label: String = "Personal"   // Personal, Business, or anything you like
+    /// True once you type the label yourself, so a new plan no longer changes it.
+    var renamed: Bool?
     var email: String = ""
     /// The agent's config folder that identifies this login (~/.claude, ~/.codex, ~/.codex-work …).
     var configDir: String
@@ -302,6 +325,8 @@ struct HookEvent: Codable {
     var termProgram: String?
     var configDir: String
     var decisionID: String?
+    /// The hook helper itself, while it waits for that decision.
+    var helperPid: Int32?
 }
 
 /// Minimal JSON value so hook payloads can be stored without knowing every field.

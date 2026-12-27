@@ -100,7 +100,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// You snooze a question and close the lid. From your phone you answer it, and the session asks something else.
     func test_newQuestionWhileTheMacSleptWakesASnoozedSession() {
-        XCTExpectFailure("Known issue 51: A snoozed card stays asleep when a different question comes")
         claudeApp("c1", title: "Train model", minutesAgo: 5, more: ssh + turnSummary("need_input", "Which GPU?")); tick()
         store.unread = []; store.snooze(Store.snoozeKey(card("c1")!), until: Date() + 8 * 3600)
         tick(); XCTAssertEqual(store.menuBarCount(), 0)
@@ -113,7 +112,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The app is rewriting the record just as AgentSignal reads it: half a file, then a whole one.
     func test_halfWrittenRecordChangesNothing() {
-        XCTExpectFailure("Known issue 52: The Claude app's notes are shown late, or not used")
         let path = ClaudeApp.codeFolder + "/a/o/local_c1.json"
         claudeApp("c2", title: "Other", folder: "/work/other"); claudeApp("c1", title: "Train model", more: ssh); tick()
         expect("Other: working", "Train model: working")
@@ -140,7 +138,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// A session waits for you for three days. You look at it in the app and archive it.
     func test_sessionArchivedJustNowIsNotCalledStoppedForDays() {
-        XCTExpectFailure("Known issue 35: The stopped-sessions reminder repeats or loses its snooze when one card goes")
         claudeApp("c1", title: "Train model", more: ssh + waiting); tick(); expect("Train model: needsYou")
         letTimePass(hours: 72); claudeApp("c1", title: "Train model", minutesAgo: 4320, more: ssh + waiting); tick(); expect("Train model: needsYou")
         restart(); tick(); expect("Train model: needsYou")
@@ -154,7 +151,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The app names a session. Later you give it a better name in the app. A name you give the card wins over both.
     func test_nameChangedInTheClaudeAppShowsOnTheCard() {
-        XCTExpectFailure("Known issue 48: Names given in the Claude app don't reach the card")
         claudeApp("c1"); tick(); expect("app: working")
         claudeApp("c1", title: "Debug script issue"); tick(); expect("Debug script issue: working")
         restart(); tick(); expect("Debug script issue: working")
@@ -165,7 +161,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// A session started in your home folder first shows as "Home folder". Then the app names it.
     func test_sessionInTheHomeFolderGetsTheAppsTitle() {
-        XCTExpectFailure("Known issue 48: Names given in the Claude app don't reach the card")
         claude("SessionStart", folder: Paths.home, pid: getpid(), app: desktop, more: ["source": "startup"])
         claude("UserPromptSubmit", folder: Paths.home, ask: "Plan a trip", pid: getpid(), app: desktop); tick(); expect("Home folder: working")
         claudeApp("s1", title: "Trip to Oslo", folder: Paths.home); tick(); expect("Trip to Oslo: working")
@@ -175,7 +170,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// A Cowork session has no title for its first seconds, then gets one.
     func test_coworkSessionGetsItsTitleWhenItComes() {
-        XCTExpectFailure("Known issue 48: Names given in the Claude app don't reach the card")
         cowork("w1", cli: "w1", title: ""); tick(); expect("Cowork: working")
         cowork("w1", cli: "w1", title: "Literature review"); tick(); expect("Literature review: working")
         cowork("w1", cli: "w1", title: "Literature review", log: #"{"type":"result","subtype":"success"}"# + "\n"); tick(); expect("Literature review: finished")
@@ -247,7 +241,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The card shows the app's note on the last turn. You ask something new; the record still has the old note.
     func test_oldNoteDoesNotReturnAfterANewRequest() {
-        XCTExpectFailure("Known issue 52: The Claude app's notes are shown late, or not used")
         claude("UserPromptSubmit", ask: "Release it", pid: getpid(), app: desktop); claude("Stop", pid: getpid(), app: desktop)
         claudeApp("s1", title: "Release", more: turnSummary("completed", "Release is out")); tick(); expect("Release: finished")
         XCTAssertEqual(card("s1")?.lastReport, "Release is out")
@@ -260,7 +253,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The same session goes on in Terminal (claude --resume). Open must go to Terminal, not to the Claude app.
     func test_codeTabSessionContinuedInTheTerminalOpensTheTerminal() {
-        XCTExpectFailure("Known issue 50: Open goes to the Claude app for a session you continued in Terminal")
         let app = process()
         claude("UserPromptSubmit", ask: "Fix login", pid: app.processIdentifier, app: desktop); claudeApp("s1", title: "Fix login"); tick()
         XCTAssertEqual(card("s1")?.runsIn, .claudeApp)
@@ -272,7 +264,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// With hooks, you quit the Claude app in the middle of a turn. Its record says the session waits for you to go on.
     func test_sessionInterruptedByQuittingTheAppNeedsYou() {
-        XCTExpectFailure("Known issue 52: The Claude app's notes are shown late, or not used")
         let p = process()
         claude("UserPromptSubmit", ask: "Fix login", pid: p.processIdentifier, app: desktop); claudeApp("s1", title: "Fix login"); tick(); expect("Fix login: working")
         p.terminate(); p.waitUntilExit(); tick(); expect("Fix login: stopped")
@@ -284,7 +275,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The turn ends with a question to you. Without hooks the card says Needs you; with hooks it must say so too.
     func test_turnEndingInAQuestionNeedsYouWithHooksToo() {
-        XCTExpectFailure("Known issue 52: The Claude app's notes are shown late, or not used")
         claudeApp("c1", title: "No hooks", folder: "/work/a", more: turnSummary("need_input", "Which database?")); tick(); expect("No hooks: needsYou")
         claude("UserPromptSubmit", folder: "/work/b", ask: "Add storage", pid: getpid(), app: desktop); claudeApp("s1", title: "Hooks", folder: "/work/b"); tick()
         expect("Hooks: working", "No hooks: needsYou")
@@ -340,7 +330,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// Remote Control reconnects: the older card is tucked away. You bring it back with Show, and it stays.
     func test_olderRemoteControlCardYouBringBackStays() {
-        XCTExpectFailure("Known issue 49: Remote Control's cleanup hides cards you brought back, and loses a name you gave")
         claudeApp("r1", title: "First", minutesAgo: 20, more: remote + turnSummary("completed")); tick(); expect("First: finished")
         claudeApp("r2", title: "Second", more: remote); tick(); expect("Second: working")
         store.setHidden(card("r1")!, false); expect("First: finished", "Second: working")
@@ -350,7 +339,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// Two Remote Control sessions work in one folder. You remove the newer one; the older one finishes.
     func test_remoteControlCardIsNotHiddenForOneYouRemoved() {
-        XCTExpectFailure("Known issue 49: Remote Control's cleanup hides cards you brought back, and loses a name you gave")
         claudeApp("r1", title: "First", minutesAgo: 2, more: remote); claudeApp("r2", title: "Second", minutesAgo: 1, more: remote); tick()
         expect("First: working", "Second: working")
         store.remove(card("r2")!); tick(); expect("First: working")

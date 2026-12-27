@@ -411,7 +411,6 @@ final class LifecycleTests: ReplayTestCase {
     // You hide a working cloud session and close AgentSignal. Its turn ends and you send it a new request
     // before AgentSignal is open again, so the app never saw it finished.
     func test_cloudCardHiddenMidTurnComesBackForANewRequestSentWhileTheAppWasClosed() {
-        XCTExpectFailure("Known issue 53: Cloud threads that were quiet, or behind 30 newer ones, are no longer followed")
         store.syncCloud([cloud("c1", .working, minutesAgo: 90)], agent: .claude, home: claudeHome)
         store.setHidden(card("c1")!, true)
         expect()
@@ -426,7 +425,6 @@ final class LifecycleTests: ReplayTestCase {
     // Codex signs in with an API key, so its logs never carry a plan. Its card has an account; after a
     // restart it should still have one.
     func test_codexCardKeepsItsAccountAcrossARestart() {
-        XCTExpectFailure("Known issue 37: Codex accounts without a plan, or added by hand, disappear at every restart")
         codex("UserPromptSubmit", ask: "Hello"); codex("Stop"); tick()
         XCTAssertNotNil(store.account(card("x1")?.accountID))
         let before = store.data.accounts

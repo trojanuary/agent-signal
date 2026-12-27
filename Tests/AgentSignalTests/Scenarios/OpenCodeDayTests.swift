@@ -145,7 +145,6 @@ import XCTest
 
     // You hide a waiting card, then answer in opencode: it stays hidden while the same turn goes on.
     func test_hiddenWaitingCardStaysHiddenAfterYouAnswer() throws {
-        XCTExpectFailure("Known issue 47: A waiting card you hid returns as soon as you answer it")
         row("o1"); oc("UserPromptSubmit"); tick()
         oc("PermissionRequest", tool: "bash"); tick()
         store.setHidden(try XCTUnwrap(card("o1")), true); tick(); expect()
@@ -197,7 +196,6 @@ import XCTest
 
     // Another program holds the database for a moment: a working card doesn't become Stopped, and nothing alerts.
     func test_lockedDatabaseDoesNotStopWorkingCards() {
-        XCTExpectFailure("Known issue 46: A locked, rebuilt or slightly late opencode database stops working cards")
         row("o1", title: "app"); tick(); expect("app: working")
         var db: OpaquePointer?
         sqlite3_open(OpenCode.database, &db); defer { sqlite3_close(db) }
@@ -209,7 +207,6 @@ import XCTest
 
     // The database is rebuilt (empty file, then the table comes back): a waiting card keeps waiting.
     func test_waitingCardSurvivesTheDatabaseBeingRewritten() throws {
-        XCTExpectFailure("Known issue 46: A locked, rebuilt or slightly late opencode database stops working cards")
         row("o1", title: "app"); oc("PermissionRequest", tool: "bash"); tick()
         try FileManager.default.removeItem(atPath: OpenCode.database)
         FileManager.default.createFile(atPath: OpenCode.database, contents: nil)
@@ -222,7 +219,6 @@ import XCTest
 
     // No plugin: opencode renames the session after your first message; the card takes the new name.
     func test_cardFollowsOpencodesLaterTitle() {
-        XCTExpectFailure("Known issue 45: opencode's own session names don't reach the card")
         row("o1", title: "New session - 2026-12-27"); tick()
         row("o1", idle: 0, title: "Fix the login bug"); tick()
         expect("Fix the login bug: finished")
@@ -230,7 +226,6 @@ import XCTest
 
     // With the plugin, the card is made by the event before the database is read: it still gets opencode's title.
     func test_pluginMadeCardStillGetsOpencodesTitle() {
-        XCTExpectFailure("Known issue 45: opencode's own session names don't reach the card")
         row("o1", title: "Fix the login bug"); oc("SessionStart"); oc("UserPromptSubmit"); tick()
         expect("Fix the login bug: working")
     }

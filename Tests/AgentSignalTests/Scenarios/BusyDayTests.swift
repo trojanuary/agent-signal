@@ -79,7 +79,6 @@ final class BusyDayTests: ReplayTestCase {
 
     // Claude asks, you allow it in the terminal, and the tool then runs for ten minutes.
     func test_BusyDay02_allowedInTheTerminalAndStillRunningDoesNotStillNeedYou() {
-        XCTExpectFailure("Known issue 31: An allowed command still says Needs you until it ends")
         let allow = "6F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"
         claude("PreToolUse", "s1", folder: "/work/app", tool: "Bash", input: "npm run build", pid: getpid()); tick()
         expect("app: working")

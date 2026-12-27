@@ -85,7 +85,6 @@ final class FirstWeekTests: ReplayTestCase {
 
     // The settings file is emptied (0 bytes) after connecting. The app shows it as disconnected, then connecting again works.
     func test_emptiedClaudeSettingsShowsNotConnectedAndConnectsAgain() throws {
-        XCTExpectFailure("Known issue 61: Connecting handles some settings files badly: links, empty files, a deleted status line")
         try HookInstaller.install(.claude)
         restart()
         TestEnv.write("", to: claudeFile)
@@ -116,7 +115,6 @@ final class FirstWeekTests: ReplayTestCase {
 
     // Dotfiles setups link ~/.claude/settings.json to a file in a repo. Connecting must not break that link.
     func test_symlinkedClaudeSettingsStaysASymlink() throws {
-        XCTExpectFailure("Known issue 61: Connecting handles some settings files badly: links, empty files, a deleted status line")
         let real = Paths.home + "/dotfiles/claude-settings.json"
         TestEnv.write(#"{"model":"opus"}"#, to: real)
         try FileManager.default.createDirectory(atPath: (claudeFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -237,7 +235,6 @@ final class FirstWeekTests: ReplayTestCase {
     // You had a status line, connected, then deleted the status line on purpose. Connecting again and
     // disconnecting must not bring the deleted one back.
     func test_deletedStatusLineDoesNotComeBackOnDisconnect() throws {
-        XCTExpectFailure("Known issue 61: Connecting handles some settings files badly: links, empty files, a deleted status line")
         TestEnv.write(#"{"statusLine":{"type":"command","command":"'/usr/bin/mine' --fast"}}"#, to: claudeFile)
         try HookInstaller.installStatusline()
         var json = TestEnv.readJSON(claudeFile)
@@ -254,7 +251,6 @@ final class FirstWeekTests: ReplayTestCase {
 
     // A second Codex login (its own folder) appears after Codex was connected.
     func test_secondCodexLoginAppearingLaterIsNotReportedAsDisconnected() throws {
-        XCTExpectFailure("Known issue 61: Connecting handles some settings files badly: links, empty files, a deleted status line")
         codexLogin("me@example.com", plan: "plus")
         try HookInstaller.install(.codex)
         approveCodex(TestEnv.home + "/.codex")

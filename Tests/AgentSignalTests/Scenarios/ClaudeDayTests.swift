@@ -35,7 +35,6 @@ final class ClaudeDayTests: ReplayTestCase {
 
     // You pressed Esc late at night with AgentSignal closed, and open it ten hours later.
     func test_escWhileTheAppWasClosedShowsWhenItHappened() {
-        XCTExpectFailure("Known issue 36: An Esc from hours ago says \"finished now\"")
         claude("UserPromptSubmit", ask: "Refactor the parser", minutesAgo: 600)
         claudeSays("idle", secondsFromNow: -590 * 60)                // Esc ten minutes after asking
         restart(); tick()

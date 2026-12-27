@@ -22,6 +22,9 @@ import Foundation
 /// - Account risk: Anthropic's policy says a Pro/Max login shouldn't be used by other tools.
 ///   See docs/privacy.md ("Going online: exactly what it does").
 enum Online {
+    /// How many cloud sessions and Codex cloud tasks one list holds, newest first.
+    static let claudePageSize = 50, codexPageSize = 20
+
     static let claudeUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     static let claudeSessionsURL = URL(string: "https://api.anthropic.com/v1/code/sessions?limit=50")!
     static let claudeSessionURL = "https://api.anthropic.com/v1/code/sessions/"
@@ -79,11 +82,12 @@ enum Online {
     /// Fetches Claude project threads one by one, by id. The list above leaves them out, but each
     /// one can still be asked for by its id, which the Claude app keeps on this Mac (see
     /// ClaudeApp.projectSpaces). Same login, headers and limits as the list. `done` runs once per thread found.
+    /// `quiet` ones have stopped: they are asked about at most every 10 minutes on its own.
     @MainActor
-    static func fetchClaudeProjectThreads(ids: [String], now: Bool = false, deleted: @escaping @MainActor (String) -> Void,
+    static func fetchClaudeProjectThreads(ids: [String], quiet: [String] = [], now: Bool = false, deleted: @escaping @MainActor (String) -> Void,
                                           done: @escaping @MainActor (CloudSession) -> Void) {
-        guard !ids.isEmpty, tooSoon("claudeThreads", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
-        for id in ids {
+        guard !(ids + quiet).isEmpty, tooSoon("claudeThreads", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
+        for id in ids + (quiet.isEmpty || tooSoon("quietThreads", every: now ? 30 : 10 * 60) ? [] : quiet) {
             guard let url = URL(string: claudeSessionURL + id) else { continue }
             get(claudeRequest(url, token: token), name: "claudeThreads") { json, status in
                 if status == 404 { deleted(id) }
@@ -183,7 +187,7 @@ enum Online {
         DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
-            process.arguments = ["cloud", "list", "--json", "--limit", "20"]
+            process.arguments = ["cloud", "list", "--json", "--limit", "\(codexPageSize)"]
             process.environment = codexEnvironment(cli: cli, home: home)
             let output = Pipe(), errors = Pipe()
             process.standardOutput = output
@@ -199,7 +203,7 @@ enum Online {
         }
     }
 
-    /// Reads `codex cloud list --json`. Status: archived = stopped, still running = working,
+    /// Reads `codex cloud list --json`. Status: archived or failed = stopped, still running = working,
     /// done with a result you haven't looked at = needs you, done = finished.
     static func parseCodexCloudTasks(_ json: Any, now: Date = Date()) -> [CloudSession] {
         let dict = json as? [String: Any]
@@ -211,6 +215,7 @@ enum Online {
             let status: SessionStatus =
                 item["archived"] as? Bool == true ? .stopped
                 : ["progress", "running", "pending", "queued"].contains(where: state.contains) ? .working
+                : ["error", "failed"].contains(where: state.contains) ? .stopped
                 : item["has_unread_turn"] as? Bool == true ? .needsYou
                 : now.timeIntervalSince(last) > 2 * 3600 ? .stopped : .finished
             let repo = (item["environment_label"] as? String) ?? (item["environment"] as? String) ?? ""

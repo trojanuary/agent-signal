@@ -110,10 +110,10 @@ final class Store {
                 // Keyed by the hour it resets in: the same window reads a few minutes apart from one source to the next.
                 let hour = Int((w.resetsAt?.timeIntervalSince1970 ?? 0) / 3600)
                 let key = { (h: Int) in "usage \(account.id) \(w.name) h\(h)" }
-                items.append(AttentionItem(id: key(hour),
+                items.append(AttentionItem(id: nameKeptWhileSnoozed("usage \(account.id) \(w.name) h", hour) { abs($0 - hour) <= 1 },
                                            symbol: "gauge.with.dots.needle.100percent",
                                            text: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
-                                           action: .usage(account.id), alsoHides: [key(hour - 1), key(hour + 1)]))
+                                           action: .usage(account.id), alsoHides: [key(hour - 1), key(hour), key(hour + 1)]))
             }
         }
         if let end = claudeSignInEnds, end.timeIntervalSinceNow < Store.signInWarning {
@@ -151,6 +151,13 @@ final class Store {
                                        text: "Codex hooks in \(home.replacingOccurrences(of: Paths.home, with: "~")) aren't approved",
                                        detail: "Click to trust them", action: .trustCodexHooks))
         }
+        if HookInstaller.isInstalled(.codex) {
+            for home in HookInstaller.codexHomesNotConnected {
+                items.append(AttentionItem(id: "new codex login \(home)", symbol: "link.badge.plus",
+                                           text: "New Codex login in \(home.replacingOccurrences(of: Paths.home, with: "~")) isn't connected yet",
+                                           detail: "Click Install next to Codex in Settings", action: .settings))
+            }
+        }
         // Only agents the user connected. Hooks that were installed before this list existed count too.
         for agent in AgentKind.allCases {
             if HookInstaller.isInstalled(agent) {
@@ -162,8 +169,9 @@ final class Store {
             }
         }
         let old = longStopped
-        if let newest = old.map(\.statusSince).max() {
-            items.append(AttentionItem(id: "stopped \(Int(newest.timeIntervalSince1970))", symbol: "stop.circle",
+        if let newest = old.map({ Int($0.statusSince.timeIntervalSince1970) }).max() {
+            // One card less is nothing new, so a snooze holds until a session that stopped later joins.
+            items.append(AttentionItem(id: nameKeptWhileSnoozed("stopped ", newest) { $0 >= newest }, symbol: "stop.circle",
                                        text: old.count == 1 ? "1 session stopped for 2+ days" : "\(old.count) sessions stopped for 2+ days",
                                        detail: "Show outlines them. Hide hides them", action: .longStopped))
         }
@@ -227,13 +235,18 @@ final class Store {
         for account in usageAccounts {
             for w in account.usage {
                 guard let resets = w.resetsAt, resets > now else { continue }
-                let key = "\(account.id) \(w.name) \(Int(w.resetMinute))"
+                let window = "\(account.id) \(w.name) "
+                let key = window + "\(Int(w.resetMinute))"
+                // The reset time of one window can move by a few minutes.
+                func wasSent(_ kind: String) -> Bool {
+                    sent.contains { $0.hasPrefix(kind + window) && abs((Double($0.dropFirst((kind + window).count)) ?? 0) - w.resetMinute) <= 600 }
+                }
                 let resetText = "Resets \(resets.formatted(.dateTime.weekday().hour().minute()))."
                 if w.usedPercent >= 85 {
-                    guard !sent.contains("full " + key) else { continue }
+                    guard !wasSent("full ") else { continue }
                     sent.append("full " + key)
                     post(title: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", body: resetText, id: "limit full " + key)
-                } else if let out = w.runsOut(now: now), !sent.contains("pace " + key) {
+                } else if let out = w.runsOut(now: now), !wasSent("pace ") {
                     sent.append("pace " + key)
                     post(title: "\(account.title): \(w.name) limit is going fast",
                          body: "At this pace it runs out in \(timeLeft(until: out, now: now)). \(resetText)", id: "limit pace " + key)
@@ -305,6 +318,12 @@ final class Store {
     static func snoozeKey(_ session: Session) -> String { "session \(session.id) \(Int(session.statusSince.timeIntervalSince1970))" }
     static func snoozeKey(_ item: AttentionItem) -> String { "attention \(item.id)" }
     func snoozedUntil(_ key: String, now: Date = Date()) -> Date? { snoozes[key].flatMap { $0 > now ? $0 : nil } }
+    /// The name of an alert that has a number in it, like "usage … h500123". While you have snoozed it under
+    /// another number that still means the same thing, it keeps that name.
+    private func nameKeptWhileSnoozed(_ name: String, _ number: Int, same: (Int) -> Bool) -> String {
+        let snoozed = snoozes.keys.compactMap { $0.hasPrefix("attention " + name) ? Int($0.dropFirst(("attention " + name).count)) : nil }
+        return name + "\(snoozed.first(where: same) ?? number)"
+    }
     func snooze(_ key: String, until: Date) { snoozes[key] = until }
     func unsnooze(_ key: String) { snoozes[key] = nil }
     /// Drops snoozes that have run out, so their cards and the menu bar count come back.
@@ -333,13 +352,15 @@ final class Store {
     func update(_ session: Session) {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
         if session.title != data.sessions[i].title { data.sessions[i].title = session.title; data.sessions[i].renamed = true }
-        data.sessions[i].projectID = session.projectID
-        data.sessions[i].accountID = session.accountID
+        if session.projectID != data.sessions[i].projectID { data.sessions[i].projectID = session.projectID; data.sessions[i].moved = true }
+        if session.accountID != data.sessions[i].accountID { data.sessions[i].accountID = session.accountID; data.sessions[i].pickedAccount = true }
         data.sessions[i].note = session.note
         save()
     }
 
     func update(_ project: Project) {
+        var project = project
+        project.folders = project.folders.map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 }   // as the shell completes it
         if let i = data.projects.firstIndex(where: { $0.id == project.id }) {
             let before = data.projects[i]
             data.projects[i] = project
@@ -352,6 +373,7 @@ final class Store {
         if let i = data.accounts.firstIndex(where: { $0.id == account.id }) {
             let now = data.accounts[i]
             data.accounts[i] = account
+            if account.label != now.label { data.accounts[i].renamed = true }
             // New numbers can come in while the Edit window is open: those stay.
             if (now.usageAsOf ?? .distantPast) > (account.usageAsOf ?? .distantPast) {
                 data.accounts[i].usage = now.usage
@@ -361,8 +383,21 @@ final class Store {
                 data.accounts[i].workspace = now.workspace
             }
         } else {   // added by hand, maybe one you removed before
+            var account = account
+            if account.agent == .codex {
+                // One folder can hold a Personal and a Business one: only the one you add comes back. A name of your own can mean either.
+                let typed = !["Personal", "Business"].contains(account.label)
+                let back = data.removedAccounts?.last {
+                    let business = $0.workspace.map(Store.isBusinessPlan) ?? $0.isBusiness
+                    return isCodexAccount($0, business: typed ? business : account.isBusiness, email: account.email, configDir: account.configDir)
+                }
+                if let back { account.workspace = back.workspace; account.plan = back.plan }
+                account.renamed = typed ? true : nil
+                data.removedAccounts?.removeAll { $0.id == back?.id }
+            } else {
+                data.removedAccounts?.removeAll { $0.agent == account.agent && $0.configDir == account.configDir }
+            }
             data.accounts.append(account)
-            data.removedAccounts?.removeAll { $0.agent == account.agent && $0.configDir == account.configDir }
         }
         save()
     }
@@ -398,6 +433,7 @@ final class Store {
         guard let i = data.sessions.firstIndex(where: { $0.id == session.id }) else { return }
         if hidden { putAway([data.sessions[i]]); dismiss(&data.sessions[i]) } else { showProject(of: data.sessions[i]) }
         data.sessions[i].hidden = hidden ? true : nil
+        data.sessions[i].keepShown = hidden ? nil : true
         save()
     }
 
@@ -523,6 +559,14 @@ final class Store {
     func markDeadSessions() {
         var changed = false
         for i in data.sessions.indices where data.sessions[i].status != .stopped {
+            // You answered where the agent runs, so it ended the helper that waited: Allow and Deny can't reach it anymore.
+            for (r, request) in (data.sessions[i].requests ?? []).enumerated() where request.decisionID != nil && request.helperPid != nil {
+                guard !Store.isRunning(request.helperPid, lastHeardFrom: data.sessions[i].statusSince) else { continue }
+                data.sessions[i].requests?[r].decisionID = nil
+                changed = true
+            }
+            // The Claude app itself says this one waits for you, also after you quit it in the middle of a turn.
+            if data.sessions[i].runsIn == .claudeApp, data.sessions[i].waitsInApp { continue }
             guard let pid = data.sessions[i].pid else { continue }
             if !Store.isRunning(pid, lastHeardFrom: data.sessions[i].lastActivity) {
                 changeStatus(at: i, .stopped)
@@ -558,7 +602,7 @@ final class Store {
 
     func syncOpenCode() {
         guard FileManager.default.fileExists(atPath: OpenCode.database) else { return }   // no opencode here
-        let rows = OpenCode.recentSessions()
+        guard let rows = OpenCode.recentSessions() else { return }   // busy or being rebuilt: says nothing about the sessions
         var changed = false
         // A session opencode no longer lists (deleted, or older than a day) is stopped.
         let listed = Set(rows.map(\.id))
@@ -582,9 +626,13 @@ final class Store {
                 if card.status == .needsYou, status == .working || (status == .finished && card.endedOnError == true) { status = .needsYou }
                 // Closed in the middle of a turn, a session stays "busy" there forever. (data.json keeps whole seconds.)
                 if card.status == .stopped, status == .working, lastActivity < card.statusSince + 2 { status = .stopped }
+                // The plugin said a new turn began, and the database hasn't got it yet.
+                if card.status == .working, running, !row.archived, max(lastActivity, row.idle ?? lastActivity) < card.statusSince { status = .working }
             }
             if let i = data.sessions.firstIndex(where: { $0.id == row.id }) {
                 var s = data.sessions[i]
+                // opencode names a session after your first message; before that it's "New session - <date>".
+                if s.renamed != true, !row.title.isEmpty, !row.title.hasPrefix("New session") { s.title = row.title }
                 follow(&s, status: status, report: "", lastActivity: lastActivity)
                 guard s != data.sessions[i] else { continue }
                 data.sessions[i] = s
@@ -692,9 +740,16 @@ final class Store {
             // as it was. Claude Code itself says it is idle again. A turn that ended on an error is idle
             // too, but still needs you; a session you just opened is idle, but still Starting.
             let s = data.sessions[i]
-            let couldBeStuck = s.status == .working || (s.status == .needsYou && s.endedOnError != true) || (s.status == .starting && s.didWork == true)
-            if couldBeStuck, r.status == "idle", let at = r.statusUpdatedAt, Date(timeIntervalSince1970: at / 1000) > s.statusSince {
-                changeStatus(at: i, .finished, notify: s.status == .working)   // no pop-up: you were there
+            let couldBeStuck = s.status == .working || (s.status == .needsYou && s.requests != nil && s.endedOnError != true) || (s.status == .starting && s.didWork == true)
+            let saidAt = Date(timeIntervalSince1970: (r.statusUpdatedAt ?? 0) / 1000)
+            if couldBeStuck, r.status == "idle", saidAt > s.statusSince {
+                // No pop-up when you were there (a permission prompt), or for an Esc from while AgentSignal was closed.
+                changeStatus(at: i, .finished, notify: s.status == .working && Date().timeIntervalSince(saidAt) < 60, at: saidAt)
+            }
+            // Allowing a command sends no event either: only its end does. Claude Code says it is busy again.
+            if s.status == .needsYou, s.requests != nil, s.endedOnError != true, r.status == "busy",
+               let seen = busyWhenAsked[s.id], seen.asked == s.statusSince, saidAt > seen.busy {
+                changeStatus(at: i, .working, at: saidAt)
             }
             // Claude Code's own name for the session ("LucidLink release tests") beats the folder name.
             if let name = r.name, r.nameSource != nil, r.nameSource != "derived", !ClaudeApp.isPlaceholder(name),
@@ -705,12 +760,20 @@ final class Store {
             }
             if data.sessions[i] != before { changed = true }
         }
+        for s in data.sessions where s.agent == .claude && s.status == .needsYou && busyWhenAsked[s.id]?.asked != s.statusSince {
+            let saidAt = running.first { $0.sessionId == s.id }?.statusUpdatedAt ?? 0
+            busyWhenAsked[s.id] = (s.statusSince, max(s.statusSince, Date(timeIntervalSince1970: saidAt / 1000)))
+        }
         // A process runs one session at a time: an older card with the same live process was left
         // behind by /clear or /resume.
         for r in running {
             guard let pid = r.pid else { continue }
+            // Right after /clear the file still names the old session for a moment: the newest one is the one that runs.
+            // The file cuts its time to whole milliseconds, so it gets one extra.
+            let current = max(data.sessions.first { $0.id == r.sessionId }?.lastActivity ?? .distantPast, Date(timeIntervalSince1970: ((r.statusUpdatedAt ?? 0) + 1) / 1000))
             for i in data.sessions.indices where data.sessions[i].pid == pid && data.sessions[i].id != r.sessionId
-                && data.sessions[i].agent == .claude && data.sessions[i].status != .stopped {
+                && data.sessions[i].agent == .claude && data.sessions[i].status != .stopped
+                && data.sessions[i].lastActivity < current {
                 changeStatus(at: i, .stopped, notify: false)
                 changed = true
             }
@@ -723,6 +786,9 @@ final class Store {
         }
         if changed { save() }
     }
+
+    /// For each waiting session: when it asked, and what Claude Code's file said then. Only a later "busy" is your answer.
+    private var busyWhenAsked: [Session.ID: (asked: Date, busy: Date)] = [:]
 
     private func claudeCodeRunning() -> [ClaudeApp.Running] {
         ClaudeApp.running(configDirs: Set([Paths.home + "/.claude"] + data.accounts.filter { $0.agent == .claude }.map(\.configDir)))
@@ -846,7 +912,7 @@ final class Store {
         let old = longStopped
         guard let newest = old.map(\.statusSince).max() else { return }
         let stamp = Int(newest.timeIntervalSince1970)
-        guard UserDefaults.standard.integer(forKey: "stoppedReminder") != stamp else { return }
+        guard UserDefaults.standard.integer(forKey: "stoppedReminder") < stamp else { return }
         UserDefaults.standard.set(stamp, forKey: "stoppedReminder")
         post(title: old.count == 1 ? "1 session has been stopped for 2 days" : "\(old.count) sessions have been stopped for 2 days",
              body: "Show them outlines them in AgentSignal. Hide them takes them off the list.", id: "stopped-reminder",
@@ -893,19 +959,30 @@ final class Store {
             if let i = data.sessions.firstIndex(where: { $0.id == f.id }) {
                 var s = data.sessions[i]
                 let before = s
-                // The app's title beats the folder name and our guess; our guess beats the folder name.
-                let replaceable = s.renamed != true && (s.title == (s.folder as NSString).lastPathComponent || s.guessedTitle == true)
-                if !f.title.isEmpty, replaceable { s.title = f.title; s.guessedTitle = nil }
-                // Only on a card still named after its folder: nameClaudeSessions may know a better guess.
-                else if f.title.isEmpty, !f.firstAsk.isEmpty, s.renamed != true, s.title == (s.folder as NSString).lastPathComponent { s.title = f.firstAsk; s.guessedTitle = true }
-                if !f.cowork { s.lastReport = f.report.isEmpty ? nil : f.report }
-                s.machine = machine
-                s.runsIn = .claudeApp
-                s.appRecordID = f.recordID
-                // Sessions running on this Mac also send hook events, which are more exact; keep theirs.
-                if s.pid == nil, f.lastActivity > s.lastActivity || s.status != f.status {
-                    follow(&s, status: f.status, report: f.report, lastActivity: f.lastActivity)
+                // The app's title beats the folder name and our guess, and so does a new one it gets later; our guess beats the folder name.
+                let unnamed = s.title == Store.defaultTitle(folder: s.folder, agent: .claude) || (f.cowork && s.title == "Cowork")
+                let newTitle = s.appTitle != nil && s.appTitle != f.title
+                if !f.title.isEmpty {
+                    if s.renamed != true, unnamed || newTitle || s.guessedTitle == true { s.title = f.title; s.guessedTitle = nil }
+                    s.appTitle = f.title
                 }
+                // Only on a card still named after its folder: nameClaudeSessions may know a better guess.
+                else if !f.firstAsk.isEmpty, s.renamed != true, unnamed { s.title = f.firstAsk; s.guessedTitle = true }
+                s.machine = machine
+                // With hooks, the latest event says where it runs: you may have gone on in a terminal.
+                if s.pid == nil || s.runsIn == .other { s.runsIn = .claudeApp }
+                s.appRecordID = f.recordID
+                // The note from before your latest request is about an older turn.
+                let isOldNote = f.noteID != nil && f.noteID == s.oldNoteID
+                s.noteID = f.noteID
+                if s.pid == nil {
+                    if f.lastActivity > s.lastActivity || s.status != f.status {
+                        follow(&s, status: f.status, report: f.report, lastActivity: f.lastActivity, since: f.archived)
+                    }
+                } else if hooksLeaveItToTheApp(s, f, isOldNote: isOldNote) {
+                    follow(&s, status: f.status, report: f.report, lastActivity: f.lastActivity, since: f.archived)
+                }
+                if !f.cowork { s.lastReport = f.report.isEmpty || isOldNote ? nil : f.report }
                 if s != before { data.sessions[i] = s; changed = true }
             } else {
                 // Like opencode: don't add old, finished sessions on first sight.
@@ -914,11 +991,13 @@ final class Store {
                 var s = Session(id: f.id, agent: .claude, accountID: account.id, machine: machine, folder: f.folder,
                                 title: !f.title.isEmpty ? f.title : !f.firstAsk.isEmpty ? f.firstAsk : fallback, runsIn: .claudeApp, started: f.created)
                 if f.title.isEmpty, !f.firstAsk.isEmpty { s.guessedTitle = true }
+                if !f.title.isEmpty { s.appTitle = f.title }
                 if !f.report.isEmpty { s.lastReport = f.report }
+                s.noteID = f.noteID
                 s.appRecordID = f.recordID
                 s.projectID = projectFor(folder: f.folder).id
                 s.lastActivity = f.lastActivity
-                setStatus(&s, f.status, at: f.lastActivity)
+                setStatus(&s, f.status, at: f.archived ?? f.lastActivity)
                 data.sessions.append(s)
                 showProject(of: s)
                 changed = true
@@ -930,26 +1009,44 @@ final class Store {
         // A Claude project's threads are separate pieces of work, not reconnects: each keeps its card.
         let remote = found.filter { $0.remoteControl && !$0.projectThread }
         for f in remote {
-            let newer = remote.contains { $0.folder == f.folder && $0.lastActivity > f.lastActivity }
+            // Only one with a card in the list stands in for it.
+            let newer = remote.first { other in
+                other.folder == f.folder && other.lastActivity > f.lastActivity && data.sessions.contains { $0.id == other.id && $0.hidden != true }
+            }
             // Left in the middle of a turn, an old one still says working: after 10 quiet minutes it is an old one all the same.
             let active = f.status == .working && Date().timeIntervalSince(f.lastActivity) < 600
-            guard newer, !active, let i = data.sessions.firstIndex(where: { $0.id == f.id }), data.sessions[i].hidden != true,
-                  data.sessions[i].status != .needsYou,
+            guard let newer, !active, let i = data.sessions.firstIndex(where: { $0.id == f.id }), data.sessions[i].hidden != true,
+                  data.sessions[i].keepShown != true, data.sessions[i].status != .needsYou,
                   !Store.isRunning(data.sessions[i].pid, lastHeardFrom: data.sessions[i].lastActivity) else { continue }
             data.sessions[i].hidden = true
+            // A name you gave it goes on with the newer one.
+            if data.sessions[i].renamed == true, let n = data.sessions.firstIndex(where: { $0.id == newer.id }), data.sessions[n].renamed != true {
+                data.sessions[n].title = data.sessions[i].title
+                data.sessions[n].renamed = true
+            }
             changed = true
         }
         if changed { save() }
+    }
+
+    /// Sessions running on this Mac send hook events, which are more exact than the app's record. But once a turn is
+    /// over, only the record knows that it ended with a question to you, or that you quit the app in the middle of it.
+    private func hooksLeaveItToTheApp(_ s: Session, _ f: ClaudeApp.Found, isOldNote: Bool) -> Bool {
+        if s.waitsInApp { return f.status != .working }
+        guard f.status == .needsYou else { return false }
+        return f.noteID == nil ? s.status == .stopped : !isOldNote && [.finished, .stopped].contains(s.status)
     }
 
     /// syncClaudeApp only reads records from the last day. A card from before that (the Mac was off), or
     /// whose session was deleted in the app, would keep its last status forever: look those up once more.
     func settleOldClaudeAppCards() {
         let recent = Set(ClaudeApp.recentSessions().map(\.id))
+        let recentRecords = ClaudeApp.recentRecordIDs()   // also those the app is writing right now, which can't be read
         let left = data.sessions.indices.filter { i in
             let s = data.sessions[i]
             return s.agent == .claude && s.runsIn == .claudeApp && s.pid == nil && s.manual != true
                 && [.starting, .working, .needsYou, .finished].contains(s.status) && !recent.contains(s.id)
+                && s.appRecordID.map(recentRecords.contains) != true
         }
         guard !left.isEmpty else { return }
         let records = Dictionary(ClaudeApp.recentSessions(hours: 90 * 24).map { ($0.id, $0) }) { a, _ in a }
@@ -1003,14 +1100,19 @@ final class Store {
     /// Ids of the Claude project threads asked for one by one (see fetchProjectThreads). The cloud
     /// list leaves them out, so dropping off that list says nothing about them.
     private var projectThreadIDs = Set<String>()
+    /// Cloud sessions looked up since AgentSignal was opened.
+    private var cloudSeen = Set<String>()
 
     /// Claude project threads: the cloud list leaves them out, so each is asked for by its id, which
     /// the Claude app keeps on this Mac with the folder it was given (see ClaudeApp.projectSpaces).
-    /// Only the newest 30 are asked about, and of those only ones still going, ones not seen yet,
-    /// and stopped ones that have since run a command on this Mac. Each gets its own card under
+    /// Only the newest 30 and older ones still going are asked about. Stopped ones are asked about less
+    /// often, unless they have since run a command on this Mac. Each gets its own card under
     /// its project, with its real title and status; the grey card stays for any that can't be asked.
     func fetchProjectThreads(now: Bool = false) {
-        let spaces = ClaudeApp.projectSpaces().suffix(30)
+        // The newest 30, and older ones that are still going.
+        let going = Set(data.sessions.filter { ![.stopped, .untracked].contains($0.status) }.map(\.id))
+        let all = ClaudeApp.projectSpaces()
+        let spaces = all.dropLast(30).filter { going.contains($0.id) } + all.suffix(30)
         let folders = Dictionary(spaces.map { ($0.id, $0.name) }) { a, _ in a }
         projectThreadIDs.formUnion(folders.keys)
         // The first build with this left the grey card's note ("2 cloud sessions use this folder…") on cards it converted.
@@ -1020,13 +1122,13 @@ final class Store {
         }
         let bridges = Set(data.sessions.compactMap(\.bridgeID))   // running on this Mac: it has its own card
         let commands = ClaudeApp.cloudCommandTimes()
-        let ids = folders.keys.filter { id in
-            guard !bridges.contains(ClaudeApp.bridgeTail(id)) else { return false }
-            guard let card = data.sessions.first(where: { $0.id == id }) else { return true }
+        let ids = folders.keys.filter { !bridges.contains(ClaudeApp.bridgeTail($0)) }.sorted()
+        let quiet = ids.filter { id in
+            guard let card = data.sessions.first(where: { $0.id == id }) else { return false }
             let command = commands[ClaudeApp.bridgeTail(id).lowercased()] ?? .distantPast
-            return card.status != .stopped || command > card.lastActivity
+            return card.status == .stopped && command <= card.lastActivity
         }
-        Online.fetchClaudeProjectThreads(ids: ids.sorted(), now: now) { [weak self] deleted in
+        Online.fetchClaudeProjectThreads(ids: ids.filter { !quiet.contains($0) }, quiet: quiet, now: now) { [weak self] deleted in
             guard let self, let i = self.data.sessions.firstIndex(where: { $0.id == deleted && $0.status != .untracked }) else { return }
             self.changeStatus(at: i, .stopped, notify: false)
             self.save()
@@ -1039,11 +1141,18 @@ final class Store {
     func syncProjectThread(_ c: Online.CloudSession, folder: String) {
         if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
             // The grey card carried this thread's id: it becomes the thread's own card, without the grey card's note.
-            if data.sessions[i].status == .untracked { data.sessions[i].lastReport = nil; data.sessions[i].lastCommand = nil }
-            if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
-            if !c.report.isEmpty { data.sessions[i].lastReport = c.report }
             var s = data.sessions[i]
+            if s.status == .untracked {
+                // What it did before you hid the grey card isn't new.
+                if s.hidden == true, c.lastActivity < s.lastActivity { s.dismissed = .init(was: c.status, report: c.report) }
+                s.lastReport = nil
+                s.lastCommand = nil
+                s.lastActivity = c.lastActivity
+                if s.hidden == true, s.dismissed?.was == c.status { setStatus(&s, c.status, notify: false, at: c.lastActivity) }
+            }
+            if !c.title.isEmpty, s.renamed != true { s.title = c.title }
             follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
+            if !c.report.isEmpty { s.lastReport = c.report }
             data.sessions[i] = s
         } else {
             guard c.status != .stopped, !wasRemoved(c.id) else { return }
@@ -1056,6 +1165,7 @@ final class Store {
             data.sessions.append(s)
             if c.status == .working { showProject(of: s) }   // an older thread that only now gets its card is nothing new
         }
+        cloudSeen.insert(c.id)
         save()
     }
 
@@ -1080,7 +1190,7 @@ final class Store {
                 if c.remoteControl { data.sessions[i].machine = "Another computer" }
                 if data.sessions[i].folder.isEmpty { data.sessions[i].folder = c.repo }
                 // Earlier versions missed the repo and put these under Unsorted.
-                if !c.repo.isEmpty, project(data.sessions[i].projectID)?.name == "Unsorted" {
+                if !c.repo.isEmpty, data.sessions[i].moved != true, project(data.sessions[i].projectID)?.name == "Unsorted" {
                     data.sessions[i].projectID = projectFor(repo: c.repo).id
                 }
             } else {
@@ -1103,9 +1213,14 @@ final class Store {
             }
         }
         let ids = Set(list.map(\.id))
+        cloudSeen.formUnion(ids)
+        // A full page says nothing about what is older than its last line.
+        let pageSize = agent == .codex ? Online.codexPageSize : Online.claudePageSize
+        let listedSince = list.count >= pageSize ? list.map(\.lastActivity).min()! : .distantPast
         for i in data.sessions.indices where data.sessions[i].agent == agent && data.sessions[i].runsIn == .cloud
             && data.sessions[i].status != .stopped && data.sessions[i].status != .untracked && !ids.contains(data.sessions[i].id)
-            && !projectThreadIDs.contains(data.sessions[i].id)
+            && !projectThreadIDs.contains(data.sessions[i].id) && data.sessions[i].lastActivity >= listedSince
+            && !(data.sessions[i].status == .finished && data.sessions[i].dismissed != nil)   // you marked it finished: it stays that
             && (self.account(data.sessions[i].accountID)?.configDir ?? home) == home {   // each Codex login has its own list
             changeStatus(at: i, .stopped)
         }
@@ -1135,17 +1250,28 @@ final class Store {
         save()
     }
 
+    /// Sessions whose permission requests arrive as events of their own.
+    private var sendsPermissionRequests: Set<Session.ID> = []
+
     private func apply(_ event: HookEvent) {
         if event.event == "StatusLine", event.agent == .agy {
             let account = accountFor(agent: .agy, configDir: event.configDir)
-            setUsage(Store.agyWindows(event.payload["quota"]), for: account.id)
+            guard event.time > (account.usageAsOf ?? .distantPast) else { return }   // it waited while AgentSignal was closed
+            // An idle terminal repeats what it heard earlier: within one window the quota only goes down.
+            // (An unused window has no reset time: your quota is full again.)
+            let windows = Store.agyWindows(event.payload["quota"]).map { new in
+                account.currentUsage.first { $0.name == new.name && new.resetsAt != nil && !isNewer(new, than: $0) } ?? new
+            }
+            if case .object(let buckets)? = event.payload["quota"], !buckets.isEmpty {   // all of them can be switched off
+                setUsage(windows, for: account.id, asOf: event.time, evenIfEmpty: true)
+            }
             if let plan = event.payload["plan_tier"]?.string, !plan.isEmpty,
                let i = data.accounts.firstIndex(where: { $0.id == account.id }) { data.accounts[i].plan = Store.prettyPlan(plan) }
             return
         }
         if event.event == "StatusLine" {
             recordClaudeLimits(event.payload["rate_limits"], terminal: event.payload["session_id"]?.string ?? "",
-                               account: accountFor(agent: .claude, configDir: event.configDir))
+                               account: accountFor(agent: .claude, configDir: event.configDir), at: event.time)
             return
         }
 
@@ -1169,12 +1295,14 @@ final class Store {
         }
         // A few seconds after a permission prompt Claude Code says "needs your permission" again, without
         // what for. The card already shows that, with its Allow and Deny buttons.
+        // It can also come after you answered.
+        if event.event == "PermissionRequest" { sendsPermissionRequests.insert(sessionID) }
         if event.payload["notification_type"]?.string == "permission_prompt",
-           data.sessions.contains(where: { $0.id == sessionID && $0.status == .needsYou }) { return }
+           sendsPermissionRequests.contains(sessionID) || data.sessions.contains(where: { $0.id == sessionID && $0.status == .needsYou }) { return }
 
         // Codex: the app's own database says the chat's title and project.
         // Helper threads it starts by itself (sub-agents, Guardian reviews, which run in "/") get no card.
-        let codexThread = event.agent == .codex ? CodexThreads.thread(id: sessionID, home: event.configDir) : nil
+        let codexThread = event.agent == .codex ? CodexThreads.look(up: sessionID, home: event.configDir).thread : nil
         if event.agent == .codex, codexThread?.isHelper == true || folder == "/" { return }
         // Codex: the workspace is the one its log's latest limits were for (see Account.workspace).
         let workspace = event.agent == .codex ? codexWorkspace(transcript: p["transcript_path"]?.string) : nil
@@ -1184,24 +1312,37 @@ final class Store {
             var new = Session(id: sessionID, agent: event.agent, machine: machineName, folder: folder,
                               title: Store.defaultTitle(folder: folder, agent: event.agent), started: event.time)
             new.didWork = false
+            new.statusSince = event.time
+            new.lastActivity = event.time
             data.sessions.append(new)
             return new
         }()
 
-        session.lastActivity = event.time
+        // Hooks run side by side, so an event can land after a later one. (A question still counts while the turn goes on.)
+        let asks = ["PermissionRequest", "Notification", "StopFailure"].contains(event.event)
+        let isLate = event.time < session.statusSince && !(asks && [.working, .needsYou].contains(session.status))
+        // A helper that still finishes its last command after the answer doesn't start a new turn.
+        let isHelpersEnd = event.event == "PostToolUse" && p["agent_id"] != nil && session.status == .finished
+        session.lastActivity = max(session.lastActivity, event.time)
         if newRequest { session.hidden = nil; session.dismissed = nil }
         if turnIsOver, [.opencode, .agy].contains(session.agent), session.dismissed != nil { session.dismissed?.was = .finished }
         session.machine = machineName
         if self.account(session.accountID) == nil { session.accountID = account.id }
         // The folder it started in: the agent can `cd` elsewhere, but it resumes from there.
-        if session.folder.isEmpty { session.folder = folder }
-        if session.title.isEmpty { session.title = Store.defaultTitle(folder: session.folder, agent: session.agent) }
-        if let title = codexThread?.title, !title.isEmpty, session.title == (session.folder as NSString).lastPathComponent {
-            session.title = title
+        if session.folder.isEmpty, !folder.isEmpty {
+            session.folder = folder
+            // It began without one (Antigravity), so it was called after the agent and went to Unsorted.
+            if session.renamed != true, session.title == session.agent.displayName { session.title = "" }
+            if session.moved != true, project(session.projectID)?.matches("Unsorted") == true { session.projectID = nil }
         }
+        session.configDir = event.configDir
+        // While you type a new name, it can be empty for a moment.
+        if session.title.isEmpty, session.renamed != true { session.title = Store.defaultTitle(folder: session.folder, agent: session.agent) }
+        if let title = codexThread?.title, !title.isEmpty, session.renamed != true { session.title = title }
         if session.projectID == nil {
             if let name = codexThread?.project {
-                session.projectID = (projectNamed(name) ?? newProject(named: name, folder: session.folder)).id
+                session.projectID = codexProject(named: name, folder: session.folder).id
+                session.codexProject = name
             } else {
                 session.projectID = projectFor(folder: session.folder, gitRoot: p["git_root"]?.string, repo: p["git_repo"]?.string).id
             }
@@ -1216,10 +1357,10 @@ final class Store {
         // (the Codex app's background server, for example, doesn't pass its bundle id on).
         if session.runsIn == .other, session.tty == nil, let app = RunsIn.desktopApp(of: session.agent) { session.runsIn = app }
 
-        if let ask = Store.ask(in: event) { session.lastAsk = ask; session.lastReport = nil }
+        if let ask = Store.ask(in: event) { session.lastAsk = ask; session.lastReport = nil; session.oldNoteID = session.noteID }
         // opencode says idle right after an error: the card still needs you.
         let idleAfterError = event.agent == .opencode && event.event == "Stop" && session.endedOnError == true
-        if var new = Store.status(for: event), !idleAfterError {
+        if var new = Store.status(for: event), !idleAfterError, !isLate, !isHelpersEnd {
             let before = (status: session.status, newest: session.requests?.last?.text)
             session.requests = openRequests(of: session, after: event)
             // Another helper's question can still be open.
@@ -1227,9 +1368,9 @@ final class Store {
             session.endedOnError = event.event == "StopFailure" ? true : nil
             if [.working, .needsYou, .finished].contains(new) { session.didWork = true }
             // A new question on a card that is already waiting is news too.
-            let asks = ["PermissionRequest", "Notification", "StopFailure"].contains(event.event) && session.requests?.last?.text != before.newest
+            let newQuestion = asks && session.requests?.last?.text != before.newest
             // Interrupt is you pressing Esc in Codex: no pop-up for that.
-            if new != before.status || asks { setStatus(&session, new, notify: event.event != "Interrupt", at: event.time) }
+            if new != before.status || newQuestion { setStatus(&session, new, notify: event.event != "Interrupt", at: event.time) }
         } else if event.event == "PermissionResolved", let i = session.requests?.firstIndex(where: { $0.decisionID == event.decisionID }) {
             session.requests?[i].decisionID = nil   // the hook stopped waiting: from now on only the agent itself takes the answer
         }
@@ -1248,7 +1389,7 @@ final class Store {
         case "PermissionRequest", "Notification", "StopFailure":
             guard Store.status(for: event) == .needsYou else { return nil }
             let new = Session.Request(text: waitingText(event), decisionID: event.decisionID, helper: helper,
-                                      id: p["request_id"]?.string, toolCall: p["tool_call"]?.string)
+                                      id: p["request_id"]?.string, toolCall: p["tool_call"]?.string, helperPid: event.helperPid)
             // Each helper asks one thing at a time. opencode doesn't say who asks, but gives each request an id.
             open.removeAll { session.agent == .opencode ? $0.id != nil && $0.id == new.id : $0.helper == helper }
             open.append(new)
@@ -1327,9 +1468,14 @@ final class Store {
     /// A card you dismissed (✓, ■ or hide) stays as you left it until the session does something new
     /// there: a status other than the one it had then, or a new note. Their activity times alone
     /// don't count: the cloud's move on without a new turn, which brought dismissed cards back.
-    private func follow(_ s: inout Session, status: SessionStatus, report: String, lastActivity: Date) {
+    /// `since` is when its status began, if that isn't its last activity.
+    private func follow(_ s: inout Session, status: SessionStatus, report: String, lastActivity: Date, since: Date? = nil) {
         if let d = s.dismissed {
-            let changed = status != d.was || (!report.isEmpty && report != (d.report ?? ""))
+            let newReport = !report.isEmpty && report != (d.report ?? "")
+            // Working again after hours of silence is a new request, sent while AgentSignal was closed.
+            let longSilence = lastActivity > s.lastActivity + 2 * 3600
+            let afterSilence = s.runsIn == .cloud && status == .working && longSilence && !cloudSeen.contains(s.id)
+            let changed = status != d.was || newReport || afterSilence
             // Going quiet isn't something new either: after a few idle hours they call it stopped.
             // The card shows that, but stays dismissed.
             if changed, status == .stopped {
@@ -1337,8 +1483,17 @@ final class Store {
                 s.dismissed?.was = .stopped
             }
             // Nor is the end of the turn you hid it in, or opencode being opened again (it says stopped while closed).
-            let reopened = d.was == .stopped && lastActivity < s.lastActivity + 2
-            if changed, status == .finished, s.hidden == true, d.was == .working || d.was == .starting || reopened {
+            // The same goes for another computer that slept and woke up.
+            let reopened = d.was == .stopped && (lastActivity < s.lastActivity + 2 || (s.machine == "Another computer" && !newReport))
+            // Or the rest of the turn, once you answered its question. (A Codex cloud task only waits once its turn is over.)
+            let answered = d.was == .needsYou && !longSilence && !(s.agent == .codex && s.runsIn == .cloud)
+            if changed, status == .working, s.hidden == true, answered {
+                setStatus(&s, .working, notify: false, at: lastActivity)
+                s.dismissed = .init(was: .working, report: report.isEmpty ? d.report : report)
+                s.lastActivity = max(s.lastActivity, lastActivity)
+                return
+            }
+            if changed, status == .finished, s.hidden == true, d.was == .working || d.was == .starting || answered || reopened {
                 setStatus(&s, .finished, notify: false, at: lastActivity)
                 s.dismissed = .init(was: .finished, report: report.isEmpty ? d.report : report)
                 s.lastActivity = max(s.lastActivity, lastActivity)
@@ -1352,10 +1507,17 @@ final class Store {
             s.hidden = nil
         }
         if lastActivity > s.lastActivity { s.lastActivity = lastActivity; s.hidden = nil }
+        // A new note on the same status: another question, or a whole turn that began and ended since the last look.
+        let isNews = !report.isEmpty && s.lastReport != nil && report != s.lastReport && lastActivity > s.statusSince + 1
         if s.status != status {
             let newTurn = status == .working && [.finished, .stopped].contains(s.status)
-            setStatus(&s, status, at: lastActivity)
+            setStatus(&s, status, at: since ?? lastActivity)
             if newTurn { showProject(of: s) }
+        } else if isNews, status == .needsYou {
+            setStatus(&s, .needsYou, at: lastActivity)
+        } else if isNews, status == .finished {
+            setStatus(&s, .working, notify: false, at: lastActivity)
+            setStatus(&s, .finished, at: lastActivity)
         }
     }
 
@@ -1386,9 +1548,14 @@ final class Store {
     // MARK: Projects and accounts are created on first sight, then editable
 
     /// The one project for Codex app chats started without a project.
+    private var codexChats: Project? { data.projects.first { $0.folders == [Paths.home + "/Documents/Codex"] } }
     private func codexChatsProject() -> Project {
-        data.projects.first { $0.folders == [Paths.home + "/Documents/Codex"] }
-            ?? newProject(named: "Codex chats", folder: Paths.home + "/Documents/Codex")
+        codexChats ?? newProject(named: "Codex chats", folder: Paths.home + "/Documents/Codex")
+    }
+
+    /// A project of the Codex app. It gets the chat's folder, unless that already belongs to another project.
+    private func codexProject(named name: String, folder: String) -> Project {
+        projectNamed(name) ?? newProject(named: name, folder: data.projects.contains { $0.folders.contains(folder) } ? nil : folder)
     }
 
     /// The project a repo ("owner/name"), Claude app project or Codex project goes by, also after you renamed it.
@@ -1413,17 +1580,27 @@ final class Store {
     /// worktree joins the project of its main checkout.
     func projectFor(folder: String, gitRoot: String? = nil, repo: String? = nil) -> Project {
         let path = folder.lowercased()   // on a Mac, Code/App and code/app are the same folder
-        let match = data.projects
-            .flatMap { p in p.folders.map { (p, $0.lowercased()) } }
-            // Subfolders join their parent's project, but not the home folder's: that would swallow everything.
-            .filter { path == $0.1 || ($0.1 != Paths.home.lowercased() && path.hasPrefix($0.1 + "/")) }
-            .max { $0.1.count < $1.1.count }
+        // Subfolders join their parent's project, but not the home folder's: that would swallow everything.
+        // The closest folder wins, and for the same folder the project you made for it.
+        var match: (project: Project, folder: String)?
+        for project in data.projects {
+            for parent in project.folders.map({ $0.lowercased() }) {
+                guard path == parent || (parent != Paths.home.lowercased() && path.hasPrefix(parent + "/")) else { continue }
+                let isBetter = match.map { parent.count > $0.folder.count || (parent == $0.folder && project.ownsFolder == true && $0.project.ownsFolder != true) }
+                if isBetter ?? true { match = (project, parent) }
+            }
+        }
         // A repo inside a folder you once worked in is a project of its own, unless that project was made to hold them.
         let isInnerRepo = match.map { project, parent in
             gitRoot?.lowercased().hasPrefix(parent + "/") == true && project.ownsFolder != true
                 && project.name == (project.folders.first.map { ($0 as NSString).lastPathComponent })
         } ?? false
-        if let match, !isInnerRepo { return match.0 }
+        if let match, !isInnerRepo {
+            var project = match.project
+            // First seen by an agent that doesn't say which repo it is (opencode): now it's known.
+            if project.repo == nil, let repo, match.folder == (gitRoot ?? folder).lowercased() { project.repo = repo; update(project) }
+            return project
+        }
         if let gitRoot, gitRoot != folder { return projectFor(folder: gitRoot, gitRoot: gitRoot, repo: repo) }
         // Another clone of a repo that has a project, or the same one moved elsewhere.
         if let repo, var known = data.projects.first(where: { $0.repo?.lowercased() == repo.lowercased() }) {
@@ -1433,7 +1610,7 @@ final class Store {
         }
         if CodexThreads.isLooseChat(folder: folder) { return codexChatsProject() }
         // No folder: the one Unsorted project. (It has no folder to match on, so earlier versions made a new one each time.)
-        if folder.isEmpty, let unsorted = data.projects.first(where: { $0.name == "Unsorted" && $0.folders.isEmpty }) { return unsorted }
+        if folder.isEmpty, let unsorted = data.projects.first(where: { $0.matches("Unsorted") && $0.folders.isEmpty }) { return unsorted }
         let name = folder.isEmpty ? "Unsorted" : folder == Paths.home ? "Home folder" : (folder as NSString).lastPathComponent
         // A Claude app project or cloud repo of that name has no folder yet: the session joins it, and so will later ones.
         if !folder.isEmpty, var cloud = data.projects.first(where: { $0.folders.isEmpty && $0.matches(name, repo: repo) }) {
@@ -1453,8 +1630,9 @@ final class Store {
         // Earlier versions also gave such sessions an empty title.
         for i in data.sessions.indices where data.sessions[i].title.isEmpty {
             data.sessions[i].title = Store.defaultTitle(folder: data.sessions[i].folder, agent: data.sessions[i].agent)
+            data.sessions[i].renamed = nil
         }
-        let all = data.projects.filter { $0.name == "Unsorted" && $0.folders.isEmpty }
+        let all = data.projects.filter { $0.matches("Unsorted") && $0.folders.isEmpty }
         if let keep = all.first, all.count > 1 {
             let extra = Set(all.dropFirst().map(\.id))
             for i in data.sessions.indices where data.sessions[i].projectID.map(extra.contains) == true { data.sessions[i].projectID = keep.id }
@@ -1469,7 +1647,8 @@ final class Store {
         guard let i = data.projects.firstIndex(where: { $0.folders == [Paths.home] }) else { return }
         let home = data.projects[i]
         if home.name == (Paths.home as NSString).lastPathComponent { data.projects[i].name = "Home folder" }
-        for j in data.sessions.indices where data.sessions[j].projectID == home.id && data.sessions[j].folder.hasPrefix(Paths.home + "/") {
+        for j in data.sessions.indices where data.sessions[j].projectID == home.id && data.sessions[j].moved != true
+            && data.sessions[j].folder.hasPrefix(Paths.home + "/") {
             data.sessions[j].projectID = projectFor(folder: data.sessions[j].folder).id
         }
         for j in data.sessions.indices where data.sessions[j].folder == Paths.home && data.sessions[j].renamed != true
@@ -1483,27 +1662,27 @@ final class Store {
     private func accountFor(agent: AgentKind, configDir: String, workspace: String? = nil) -> Account {
         if agent != .codex, let existing = data.accounts.first(where: { $0.agent == agent && $0.configDir == configDir }) { return existing }
         let login = LocalLogin.read(agent: agent, configDir: configDir)
+        // When the workspace isn't known (a cloud task, a chat that just started), it's the one signed in to now.
+        let business = workspace.map(Store.isBusinessPlan) ?? login.isBusiness
+        let wasRemoved = (data.removedAccounts ?? []).contains {
+            agent == .codex ? isCodexAccount($0, business: business, email: login.email ?? "", configDir: configDir)
+                : $0.agent == agent && $0.configDir == configDir
+        }
         if agent == .codex {
-            // When the workspace isn't known (a cloud task, a chat that just started), it's the one signed in to now.
-            let business = workspace.map(Store.isBusinessPlan) ?? login.isBusiness
             if let i = data.accounts.firstIndex(where: { isCodexAccount($0, business: business, email: login.email ?? "", configDir: configDir) }) {
                 if data.accounts[i].email.isEmpty { data.accounts[i].email = login.email ?? "" }
                 return data.accounts[i]
             }
             // Still not known: use an account this folder already has for that email instead of adding a card.
-            if workspace == nil, let near = data.accounts.first(where: {
+            if workspace == nil, !wasRemoved, let near = data.accounts.first(where: {
                 $0.agent == .codex && $0.configDir == configDir && ($0.email.isEmpty || login.email == nil || $0.email.lowercased() == login.email?.lowercased())
             }) { return near }
         }
         var account = Account(agent: agent, configDir: configDir)
         account.workspace = workspace
         account.email = login.email ?? ""
-        account.label = workspace.map(Store.isBusinessPlan) ?? login.isBusiness ? "Business" : "Personal"
-        let removed = (data.removedAccounts ?? []).contains {
-            agent == .codex ? isCodexAccount($0, business: workspace.map(Store.isBusinessPlan) ?? login.isBusiness, email: account.email, configDir: configDir)
-                : $0.agent == agent && $0.configDir == configDir
-        }
-        if !removed { data.accounts.append(account) }
+        account.label = business ? "Business" : "Personal"
+        if !wasRemoved { data.accounts.append(account) }
         return account
     }
 
@@ -1526,10 +1705,12 @@ final class Store {
             let business = account.workspace.map(Store.isBusinessPlan) ?? account.isBusiness
             let old = data.accounts.filter {
                 $0.id != account.id && isCodexAccount($0, business: business, email: account.email, configDir: account.configDir)
+                    // One without a plan or email (an API key, or added by hand) only says something about its own folder.
+                    && ($0.configDir == account.configDir || (account.workspace != nil && $0.workspace != nil))
             }
-            let defaults = ["Personal", "Business"]
-            if defaults.contains(account.label), let typed = old.first(where: { !defaults.contains($0.label) }) {
+            if !hasOwnLabel(account), let typed = old.first(where: hasOwnLabel) {
                 data.accounts[kept].label = typed.label
+                data.accounts[kept].renamed = true
             }
             let oldIDs = Set(old.map(\.id))
             for i in data.sessions.indices where data.sessions[i].accountID.map(oldIDs.contains) == true {
@@ -1539,12 +1720,15 @@ final class Store {
         }
     }
 
+    /// Whether you typed its label. (Earlier versions didn't note that.)
+    private func hasOwnLabel(_ a: Account) -> Bool { a.renamed == true || !["Personal", "Business"].contains(a.label) }
+
     /// The plan in a Codex account's latest reading. The default label follows it; a label you typed
     /// yourself (anything else) is left alone.
     private func setCodexPlan(_ workspace: String, at i: Int) {
         data.accounts[i].workspace = workspace
         data.accounts[i].plan = Store.prettyPlan(String(workspace.dropFirst("plan:".count)))
-        if ["Personal", "Business"].contains(data.accounts[i].label) {
+        if !hasOwnLabel(data.accounts[i]) {
             data.accounts[i].label = Store.isBusinessPlan(workspace) ? "Business" : "Personal"
         }
     }
@@ -1564,28 +1748,32 @@ final class Store {
     /// What each terminal's status line said last.
     private var lastLimits: [String: JSONValue] = [:]
 
-    private func recordClaudeLimits(_ limits: JSONValue?, terminal: String, account: Account) {
-        guard let limits else { return }
-        // An idle terminal repeats itself; one that says something else than before is being used. With the live
-        // check off, only that one can lower the bar.
-        let inUse = lastLimits[terminal].map { $0 != limits } ?? false
+    private func recordClaudeLimits(_ limits: JSONValue?, terminal: String, account: Account, at time: Date) {
+        // An idle terminal repeats itself, which says nothing new. One that says something else than before is
+        // being used: with the live check off, only that one can lower the bar.
+        guard let limits, lastLimits[terminal] != limits else { return }
+        let inUse = lastLimits[terminal] != nil
         lastLimits[terminal] = limits
+        guard time > (account.usageAsOf ?? .distantPast) else { return }   // it waited while AgentSignal was closed
         let liveIsOff = !(UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true)
         var windows = account.usage
         var current = false
         for (key, name) in [("five_hour", "5-hour"), ("seven_day", "Weekly")] {
             guard let w = limits[key], let used = w["used_percentage"]?.number else { continue }
             let new = UsageWindow(name: name, usedPercent: used, resetsAt: w["resets_at"]?.number.map { Date(timeIntervalSince1970: $0) })
+            guard new.resetsAt.map({ $0 > Date() }) ?? true else { continue }   // that window has ended
             guard let i = windows.firstIndex(where: { $0.name == name }) else { windows.append(new); current = true; continue }
-            // A terminal that sat idle reports what it last heard: an earlier window, or no more used of this one.
-            let old = windows[i]
-            let sameWindow = new.resetMinute == old.resetMinute
-            guard new.resetMinute > old.resetMinute || (sameWindow && new.usedPercent > old.usedPercent) || (sameWindow && inUse && liveIsOff) else { continue }
+            guard isNewer(new, than: windows[i]) || (new.isSameWindow(as: windows[i]) && inUse && liveIsOff) else { continue }
             windows[i] = new
             current = true
         }
         // The other lines (Weekly Fable) only come with the live check, so they stay as they are.
-        if current { setUsage(windows, for: account.id) }
+        if current { setUsage(windows, for: account.id, asOf: time) }
+    }
+
+    /// Whether a terminal's number says more than the one we have: a later window, or more used of the same one.
+    private func isNewer(_ new: UsageWindow, than old: UsageWindow) -> Bool {
+        new.isSameWindow(as: old) ? new.usedPercent > old.usedPercent : new.resetMinute > old.resetMinute
     }
 
     /// Codex writes its rate limits into each session's rollout file as token_count events.
@@ -1602,7 +1790,9 @@ final class Store {
             var newest: [Bool: (windows: [UsageWindow], plan: String?, workspace: String?, asOf: Date?)] = [:]
             // Opening an old thread in Codex touches its file without new limits, so the newest file
             // isn't always the newest data: read every recent rollout and keep the latest reading by its own time.
-            for rollout in recentRollouts(in: home + "/sessions") {
+            // A chat that runs for weeks keeps writing to the folder of its first day: also read the logs of the cards.
+            let logs = data.sessions.compactMap { $0.agent == .codex ? $0.transcriptPath : nil }.filter { $0.hasPrefix(home + "/sessions/") }
+            for rollout in Set(recentRollouts(in: home + "/sessions") + logs.map { URL(fileURLWithPath: $0) }) {
                 guard let reading = cachedCodexLimits(rollout: rollout), let workspace = reading.workspace else { continue }
                 guard (reading.asOf ?? .distantPast) > othersUntil || others.isEmpty else { continue }
                 let business = Store.isBusinessPlan(workspace)
@@ -1611,11 +1801,9 @@ final class Store {
             for reading in newest.values {
                 guard let workspace = reading.workspace else { continue }
                 let account = accountFor(agent: .codex, configDir: home, workspace: workspace)
-                guard let i = data.accounts.firstIndex(where: { $0.id == account.id }),
-                      (reading.asOf ?? .distantPast) > (data.accounts[i].usageAsOf ?? .distantPast) else { continue }   // live numbers may be newer
-                data.accounts[i].usage = reading.windows
-                data.accounts[i].usageAsOf = reading.asOf
-                data.accounts[i].usageUpdated = Date()
+                guard let i = data.accounts.firstIndex(where: { $0.id == account.id }), let asOf = reading.asOf,
+                      asOf > (data.accounts[i].usageAsOf ?? .distantPast) else { continue }   // live numbers may be newer
+                setUsage(reading.windows, for: account.id, asOf: asOf, evenIfEmpty: true)
                 setCodexPlan(workspace, at: i)
             }
         }
@@ -1643,10 +1831,7 @@ final class Store {
               let parsed = Store.parseClaudeCachedUsage(raw),
               let i = data.accounts.firstIndex(where: { $0.agent == .claude && $0.configDir == Paths.home + "/.claude" }),
               parsed.asOf > (data.accounts[i].usageAsOf ?? .distantPast) else { return }
-        data.accounts[i].usage = parsed.windows
-        data.accounts[i].usageAsOf = parsed.asOf
-        data.accounts[i].usageUpdated = Date()
-        save()
+        setUsage(parsed.windows, for: data.accounts[i].id, asOf: parsed.asOf, evenIfEmpty: true)
     }
 
     nonisolated static func parseClaudeCachedUsage(_ raw: Data, now: Date = Date()) -> (windows: [UsageWindow], asOf: Date)? {
@@ -1747,25 +1932,32 @@ final class Store {
         for i in data.sessions.indices where data.sessions[i].agent == .codex && data.sessions[i].manual != true {
             let s = data.sessions[i]
             let known = data.accounts.first { $0.id == s.accountID }
-            let home = known?.configDir ?? Paths.home + "/.codex"
-            guard let thread = CodexThreads.thread(id: s.id, home: home) else {
-                if s.runsIn == .codexApp, s.status == .stopped, CodexThreads.hasDatabase(in: home) { data.sessions[i].hidden = true }
+            let home = s.configDir ?? known?.configDir ?? Paths.home + "/.codex"
+            let found = CodexThreads.look(up: s.id, home: home)
+            guard let thread = found.thread else {
+                // Deleted in the Codex app, unless its list just can't be read or you brought the card back.
+                if s.runsIn == .codexApp, s.status == .stopped, found.listIsReadable, s.keepShown != true { data.sessions[i].hidden = true }
                 continue
             }
             if thread.isHelper { data.sessions[i].hidden = true; continue }
-            if !thread.title.isEmpty, s.renamed != true, s.title == (s.folder as NSString).lastPathComponent { data.sessions[i].title = thread.title }
-            if let known, let workspace = codexWorkspace(transcript: s.transcriptPath),
+            if !thread.title.isEmpty, s.renamed != true { data.sessions[i].title = thread.title }
+            if s.pickedAccount != true, let known, let workspace = codexWorkspace(transcript: s.transcriptPath),
                let account = data.accounts.first(where: {
                    isCodexAccount($0, business: Store.isBusinessPlan(workspace), email: known.email, configDir: home)
                }) {
                 data.sessions[i].accountID = account.id
             }
-            // Only move cards whose project was made automatically from the folder name.
+            guard s.moved != true else { continue }
+            // Follow a chat that Codex moved to another project. Otherwise only move cards whose project was made
+            // automatically, from the folder name or for loose chats.
             let current = project(s.projectID)
-            guard current == nil || current?.name == (s.folder as NSString).lastPathComponent else { continue }
+            let automatic = current == nil || current?.name == (s.folder as NSString).lastPathComponent
             if let name = thread.project {
-                data.sessions[i].projectID = (projectNamed(name) ?? newProject(named: name, folder: s.folder)).id
-            } else if CodexThreads.isLooseChat(folder: s.folder) {
+                let movedInCodex = s.codexProject != nil && s.codexProject != name
+                data.sessions[i].codexProject = name
+                guard automatic || movedInCodex || current?.id == codexChats?.id else { continue }
+                data.sessions[i].projectID = codexProject(named: name, folder: s.folder).id
+            } else if automatic, CodexThreads.isLooseChat(folder: s.folder) {
                 data.sessions[i].projectID = codexChatsProject().id
             }
         }
@@ -1877,11 +2069,12 @@ final class Store {
         return files.sorted { modified($0) > modified($1) }
     }
 
-    private func setUsage(_ windows: [UsageWindow], for accountID: UUID, evenIfEmpty: Bool = false) {
+    /// `asOf` is when the agent read these numbers, which can be before AgentSignal was opened.
+    private func setUsage(_ windows: [UsageWindow], for accountID: UUID, asOf: Date = Date(), evenIfEmpty: Bool = false) {
         guard !windows.isEmpty || evenIfEmpty, let i = data.accounts.firstIndex(where: { $0.id == accountID }) else { return }
         data.accounts[i].usage = windows
         data.accounts[i].usageUpdated = Date()
-        data.accounts[i].usageAsOf = Date()
+        data.accounts[i].usageAsOf = asOf
         save()
     }
 
@@ -1898,7 +2091,9 @@ final class Store {
     /// Looks at the end date at launch and every hour. Inside the last two days it shows in
     /// Attention, and pops up once for that date.
     func checkSignInEnds() {
-        guard Store.setupDone, UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true else { return }
+        let defaults = UserDefaults.standard
+        guard Store.setupDone, defaults.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true
+                || defaults.object(forKey: "cloudSessions") as? Bool ?? true else { return }   // what uses the sign-in
         claudeSignInEnds = Online.claudeSignInEnds()
         guard let end = claudeSignInEnds, end.timeIntervalSinceNow < Store.signInWarning else { return }
         let key = "signInWarned"
@@ -1998,8 +2193,9 @@ final class Store {
         // Sessions saved before machine names were cleaned up still say "MacBook Pro (38)".
         for i in data.sessions.indices { data.sessions[i].machine = Store.cleanMachineName(data.sessions[i].machine) }
         // Codex accounts used to be one per login folder; now they are one per workspace,
-        // found again from Codex's logs. Old-style ones are dropped.
-        data.accounts.removeAll { $0.agent == .codex && !($0.workspace ?? "").hasPrefix("plan:") }
+        // found again from Codex's logs. Old-style ones are dropped. One without a workspace is an API key,
+        // hasn't had limits yet, or was added by hand: it stays.
+        data.accounts.removeAll { $0.agent == .codex && $0.workspace?.hasPrefix("plan:") == false }
         mergeCodexAccounts()
         // Codex helper threads that ran in "/" got cards before they were skipped.
         data.sessions.removeAll { $0.agent == .codex && $0.folder == "/" }

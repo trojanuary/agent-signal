@@ -35,7 +35,6 @@ final class InterleaveTests: ReplayTestCase {
 
     // One turn, its lines landing in different orders. The time on each line says what really happened last: Stop.
     func test_aTurnReadsTheSameWhateverOrderItsLinesLandIn() {
-        XCTExpectFailure("Known issue 59: Events that arrive out of order leave a finished card Working")
         let turn: [(name: String, secondsAgo: Double)] = [("SessionStart", 50), ("UserPromptSubmit", 40), ("PreToolUse", 30), ("PostToolUse", 20), ("Stop", 10)]
         for (n, order) in [[0, 1, 2, 3, 4], [1, 0, 2, 3, 4], [0, 1, 3, 2, 4], [0, 1, 2, 4, 3], [0, 2, 3, 4, 1]].enumerated() {
             for i in order { claude(turn[i].name, "s\(n)", folder: "/work/p\(n)", minutesAgo: turn[i].secondsAgo / 60) }
@@ -47,7 +46,6 @@ final class InterleaveTests: ReplayTestCase {
 
     // Codex: you press Esc while a command runs. The command's "done" line was written first but lands after the Interrupt.
     func test_aLineFromBeforeTheInterruptDoesNotPutCodexBackToWorking() {
-        XCTExpectFailure("Known issue 59: Events that arrive out of order leave a finished card Working")
         codex("UserPromptSubmit", ask: "Run the tests", minutesAgo: 1)
         codex("PreToolUse", minutesAgo: 0.9); tick()
         expect("app: working")
@@ -152,7 +150,6 @@ final class InterleaveTests: ReplayTestCase {
 
     // You press Esc mid-turn: no hook, Claude Code's file says idle. A tool line from just before lands afterwards.
     func test_escThenALineFromBeforeItIsOneFinishedAndOneAlert() {
-        XCTExpectFailure("Known issue 59: Events that arrive out of order leave a finished card Working")
         claude("UserPromptSubmit", ask: "Long job", minutesAgo: 1)
         claude("PreToolUse", minutesAgo: 0.5); claudeSays("busy", secondsFromNow: -30); tick()
         expect("app: working")
@@ -250,7 +247,6 @@ final class InterleaveTests: ReplayTestCase {
 
     // After /clear, Claude Code's own file still names the old session for a moment.
     func test_aSessionFileOneStepBehindDoesNotStopTheSessionThatJustStarted() {
-        XCTExpectFailure("Known issue 59: Events that arrive out of order leave a finished card Working")
         let agent = process(), pid = agent.processIdentifier
         claude("UserPromptSubmit", "old", ask: "First", pid: pid); claude("Stop", "old", pid: pid); claudeSays("idle", "old", pid: pid, secondsFromNow: 0); tick()
         expect("app: finished")
@@ -318,7 +314,6 @@ final class InterleaveTests: ReplayTestCase {
 
     // A new turn starts in opencode: its plugin says so at once, the database a moment later.
     func test_opencodeDatabaseFromBeforeTheNewTurnDoesNotEndIt() {
-        XCTExpectFailure("Known issue 46: A locked, rebuilt or slightly late opencode database stops working cards")
         func oc(_ name: String) { hook(.opencode, name, "ses_1", folder: "/work/app", configDir: OpenCode.configDir) }
         opencode([("ses_1", "/work/app", false, 5)]); tick()
         expect("ses_1: finished")

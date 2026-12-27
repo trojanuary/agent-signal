@@ -245,7 +245,6 @@ final class HookHelperTests: ReplayTestCase {
 
     // Story: one byte that is not UTF-8 sits inside a Stop event. The session still finishes.
     func test_invalidUTF8InsideAStopStillFinishesTheCard() {
-        XCTExpectFailure("Known issue 57: Half an emoji or a broken character drops the whole event")
         send(#"{"hook_event_name":"UserPromptSubmit","session_id":"s7","cwd":"/work/app","prompt":"Read the file"}"#)
         tick()
         expect("app: working")
@@ -258,18 +257,16 @@ final class HookHelperTests: ReplayTestCase {
     }
 
     // Story: a half emoji written as a JSON escape (a lone surrogate) sits in a field the helper never keeps.
-    // A whole emoji in the same place is fine. Only the whole one is queued.
-    func test_loneSurrogateDropsTheWholeEventWhileAWholeEmojiPasses() {
-        XCTExpectFailure("Known issue 57: Half an emoji or a broken character drops the whole event")
+    // It is taken out and the event still counts, like one with a whole emoji.
+    func test_loneSurrogateDoesNotDropTheEvent() {
         send(#"{"hook_event_name":"Stop","session_id":"d1","cwd":"/w","x":"\ud83d"}"#)
         send(#"{"hook_event_name":"Stop","session_id":"d2","cwd":"/w","x":"\ud83d\ude00"}"#)
-        XCTAssertEqual(pendingEvents().map { $0.payload["session_id"]?.string ?? "-" }, ["d2"], "only the whole emoji is queued")
+        XCTAssertEqual(pendingEvents().map { $0.payload["session_id"]?.string ?? "-" }, ["d1", "d2"])
     }
 
     // Story: a turn ends on an error. The last message has a half emoji written as a JSON escape (what a
     // JavaScript tool writes for a cut-off character). The card still asks for you.
     func test_stopFailureWithAnEscapedHalfEmojiStillNeedsYou() {
-        XCTExpectFailure("Known issue 57: Half an emoji or a broken character drops the whole event")
         send(#"{"hook_event_name":"UserPromptSubmit","session_id":"s8","cwd":"/work/app","prompt":"Deploy"}"#)
         tick()
         send(#"{"hook_event_name":"StopFailure","session_id":"s8","cwd":"/work/app","last_assistant_message":"Rate limit reached \ud83d"}"#)
@@ -405,7 +402,6 @@ final class HookHelperTests: ReplayTestCase {
     // Story: you approve a command in the terminal within a second. Claude's permission notice arrives a few
     // seconds after the request, so it comes after the approval. The card must not show needs-you again.
     func test_permissionNoticeThatArrivesAfterYouAnsweredDoesNotBringBackNeedsYou() {
-        XCTExpectFailure("Known issue 31: An allowed command still says Needs you until it ends")
         send(#"{"hook_event_name":"UserPromptSubmit","session_id":"s20","cwd":"/work/app","prompt":"Run tests"}"#)
         send(#"{"hook_event_name":"PermissionRequest","session_id":"s20","cwd":"/work/app","tool_name":"Bash","tool_input":{"command":"npm test"}}"#)
         tick()
@@ -420,7 +416,6 @@ final class HookHelperTests: ReplayTestCase {
 
     // Story: a Bash command that writes a 200 KB file with a heredoc asks for permission. The card keeps a short line.
     func test_longCommandAwaitingPermissionKeepsAShortLine() {
-        XCTExpectFailure("Known issue 58: Very long commands and error messages are kept whole")
         let command = "cat > notes.txt <<'EOF' " + String(repeating: "note ", count: 40_000) + " EOF"
         send(#"{"hook_event_name":"PermissionRequest","session_id":"s21","cwd":"/work/app","tool_name":"Bash","tool_input":{"command":"\#(command)"}}"#)
         tick()
@@ -430,7 +425,6 @@ final class HookHelperTests: ReplayTestCase {
 
     // Story: a turn fails and its last message is 1 MB. The card keeps a short note of it, not the whole answer.
     func test_failedTurnKeepsAShortNoteNotTheWholeAnswer() {
-        XCTExpectFailure("Known issue 58: Very long commands and error messages are kept whole")
         let answer = "ANSWER-TEXT " + String(repeating: "word ", count: 200_000)
         send(#"{"hook_event_name":"UserPromptSubmit","session_id":"s22","cwd":"/work/app","prompt":"Explain"}"#)
         send(#"{"hook_event_name":"StopFailure","session_id":"s22","cwd":"/work/app","last_assistant_message":"\#(answer)"}"#)
@@ -462,7 +456,6 @@ final class HookHelperTests: ReplayTestCase {
     // Story: you approve a command, then its output ends in half an emoji (a JSON escape of a lone surrogate).
     // The approval's end must still clear needs-you.
     func test_halfEmojiInToolOutputAfterAnApprovalDoesNotLeaveNeedsYou() {
-        XCTExpectFailure("Known issue 57: Half an emoji or a broken character drops the whole event")
         send(#"{"hook_event_name":"UserPromptSubmit","session_id":"s24","cwd":"/work/app","prompt":"List"}"#)
         send(#"{"hook_event_name":"PermissionRequest","session_id":"s24","cwd":"/work/app","tool_name":"Bash","tool_input":{"command":"ls"}}"#)
         tick()
