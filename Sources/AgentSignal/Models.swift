@@ -113,6 +113,8 @@ struct Project: Codable, Identifiable, Hashable {
     /// Its place in the project lists once you have dragged projects into your own order.
     /// Projects without one (new ones) follow, A to Z.
     var order: Int?
+    /// Made for its folder on purpose (by you, or as a Codex project), so repos inside that folder belong to it too.
+    var ownsFolder: Bool?
 
     /// Whether sessions of a repo, Claude app project or Codex project called `name` belong here.
     func matches(_ name: String, repo other: String? = nil) -> Bool {
@@ -151,6 +153,8 @@ struct Session: Codable, Identifiable, Hashable {
     /// Its Remote Control copy in Anthropic's session list, without the prefix (cse_X and session_X are
     /// the same session), so that copy isn't shown as a second card.
     var bridgeID: String?
+    /// The Claude app's own id for this session (local_…). It stays when the Claude Code id behind it changes.
+    var appRecordID: String?
     var runsIn: RunsIn = .other
     var status: SessionStatus = .starting
     var statusSince = Date()
@@ -159,12 +163,25 @@ struct Session: Codable, Identifiable, Hashable {
     var pid: Int32?
     var tty: String?
     var transcriptPath: String?
-    /// The question or permission the agent is waiting on, shown in the popover.
-    var waitingFor: String?
+    /// What the agent is waiting on, oldest first. An agent's helpers can each ask something at the same
+    /// time: the card shows the oldest, and the next one once that is answered.
+    var requests: [Request]?
+    struct Request: Codable, Hashable {
+        /// The question or permission, as the card shows it.
+        var text: String
+        /// Set while a permission hook is waiting for Allow/Deny from the app.
+        var decisionID: String?
+        /// Which helper (sub-agent) asked. nil: the agent itself.
+        var helper: String?
+        /// opencode's own id of the request, which its answer names again.
+        var id: String?
+        /// The tool call it is about (see HookCLI.toolCall).
+        var toolCall: String?
+    }
+    var waitingFor: String? { requests?.first?.text }
+    var pendingDecisionID: String? { requests?.first?.decisionID }
     /// The turn ended on an error, so the agent is idle but the card still needs you.
     var endedOnError: Bool?
-    /// Set while a permission hook is waiting for Allow/Deny from the app.
-    var pendingDecisionID: String?
     var note: String = ""
     /// Hidden from the lists until the agent does something again in this session.
     var hidden: Bool?
@@ -250,6 +267,9 @@ struct AppData: Codable, Equatable {
     var knownClaudeProjects: [String]?
     /// Accounts you removed, so their usage cards don't come back (see Store.accountFor).
     var removedAccounts: [Account]?
+    /// Sessions you hid or removed in the middle of a turn (see Store.putAway).
+    var putAwayMidTurn: [PutAway]?
+    struct PutAway: Codable, Equatable { var id: String; var agent: AgentKind; var pid: Int32?; var at = Date() }
 }
 
 extension AppData {
@@ -266,6 +286,7 @@ extension AppData {
         removedSessions = try c.decodeIfPresent([String].self, forKey: .removedSessions)
         knownClaudeProjects = try c.decodeIfPresent([String].self, forKey: .knownClaudeProjects)
         removedAccounts = try c.decodeIfPresent([Account].self, forKey: .removedAccounts)
+        putAwayMidTurn = try c.decodeIfPresent([PutAway].self, forKey: .putAwayMidTurn)
     }
 }
 
@@ -323,6 +344,8 @@ enum JSONValue: Codable, Hashable {
         case .null: return ""
         case .array(let a): return a.map(\.summary).joined(separator: " ")
         case .object(let o):
+            // Claude's questions (AskUserQuestion) and plans (ExitPlanMode).
+            if let question = o["questions"]?.array?.first?["question"]?.string ?? o["plan"]?.string { return question }
             for key in ["command", "file_path", "path", "url", "pattern", "description"] {
                 if let v = o[key]?.string { return v }
             }

@@ -50,7 +50,7 @@ enum HookInstaller {
     static var opencodePlugin: String { Paths.home + "/.config/opencode/plugins/agentsignal.js" }
 
     /// opencode's official plugin hook: a small file opencode loads at start. On opencode's own
-    /// events (busy, idle, error, permission asked/answered, session deleted) it runs
+    /// events (busy, idle, error, permission or question asked/answered, session deleted) it runs
     /// `AgentSignal hook opencode`, like the other agents' hooks. It never changes anything in opencode.
     static var opencodePluginSource: String {
         """
@@ -61,11 +61,14 @@ enum HookInstaller {
         const EVENTS = {
           "session.created": "SessionStart",
           "session.idle": "Stop",
-          "session.error": "Stop",
+          "session.error": "StopFailure",
           "session.deleted": "SessionEnd",
           "permission.asked": "PermissionRequest",
           "permission.updated": "PermissionRequest",
           "permission.replied": "PostToolUse",
+          "question.asked": "PermissionRequest",
+          "question.replied": "PostToolUse",
+          "question.rejected": "PostToolUse",
         };
 
         export const AgentSignal = async ({ directory }) => ({
@@ -73,11 +76,14 @@ enum HookInstaller {
             const p = event.properties ?? {};
             let name = EVENTS[event.type];
             if (event.type === "session.status") name = p.status?.type === "idle" ? "Stop" : "UserPromptSubmit";
+            if (p.error?.name === "MessageAbortedError") name = "Stop";  // you pressed Esc
             const session = p.sessionID ?? p.info?.id;
             if (!name || !session) return;
             const payload = {
               hook_event_name: name, session_id: session, cwd: p.info?.directory ?? directory,
-              tool_name: p.permission ?? p.type, message: p.title,
+              tool_name: p.permission ?? p.type, message: p.title ?? p.questions?.[0]?.question,
+              request_id: p.requestID ?? p.permissionID ?? p.id,
+              last_assistant_message: p.error?.data?.message ?? p.error?.name,
             };
             try {
               Bun.spawn([AGENT_SIGNAL, "hook", "opencode"], {
@@ -271,11 +277,35 @@ enum HookInstaller {
         try talk(call)
     }
 
-    /// Claude Code runs new hooks without asking, so when AgentSignal listens to a new event (or the
-    /// app moved), installed Claude hooks are brought up to date at launch, with nothing for you to do.
-    /// Codex is left alone: it would ask you to approve the changed hooks again.
-    static func updateClaudeHooksIfNeeded() {
-        guard !runsFromTemporaryPlace, isInstalled(.claude), let json = try? readJSON(claudeSettings) else { return }
+    /// Brings what is installed up to date at launch, when AgentSignal listens to a new event or the app moved.
+    static func updateHooksIfNeeded() {
+        guard !runsFromTemporaryPlace else { return }
+        updateClaudeHooks()
+        if statuslineInstalled, !mentionsThisApp(claudeSettings, "statusline\"") { try? installStatusline() }
+        if ownsPlugin, (try? String(contentsOfFile: opencodePlugin, encoding: .utf8)) != opencodePluginSource { try? install(.opencode) }
+        if isInstalled(.agy), !mentionsThisApp(agyHooks, "hook agy") { try? install(.agy) }
+        // Codex asks you to approve changed hooks again, so only when the old ones can't run anymore: the app they run is gone.
+        if isInstalled(.codex), codexHomes.contains(where: { runsMissingApp(codexHooks($0)) }) { try? install(.codex) }
+    }
+
+    /// Whether a settings file runs this copy of the app with these arguments.
+    private static func mentionsThisApp(_ path: String, _ arguments: String) -> Bool {
+        (try? String(contentsOfFile: path, encoding: .utf8))?.replacingOccurrences(of: "\\/", with: "/")
+            .contains("\(quote(executable)) \(arguments)") == true
+    }
+
+    /// Whether our Codex hooks run an AgentSignal that isn't there anymore.
+    private static func runsMissingApp(_ hooksFile: String) -> Bool {
+        let hooks = (try? readJSON(hooksFile))?["hooks"] as? [String: Any] ?? [:]
+        let commands = hooks.values.flatMap { $0 as? [[String: Any]] ?? [] }.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }.compactMap { $0["command"] as? String }
+        guard let ours = commands.first(where: ourHook), let end = ours.range(of: "' hook codex") else { return false }
+        let app = String(ours[..<end.lowerBound].dropFirst()).replacingOccurrences(of: "'\\''", with: "'")
+        return app != executable && !FileManager.default.fileExists(atPath: app)
+    }
+
+    /// Claude Code runs new hooks without asking, so there is nothing for you to do.
+    private static func updateClaudeHooks() {
+        guard isInstalled(.claude), let json = try? readJSON(claudeSettings) else { return }
         let hooks = json["hooks"] as? [String: Any] ?? [:]
         let command = "\(quote(executable)) hook claude"
         let upToDate = claudeEvents.allSatisfy { event in

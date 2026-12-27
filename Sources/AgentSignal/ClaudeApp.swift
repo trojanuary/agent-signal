@@ -96,8 +96,7 @@ enum ClaudeApp {
         if r.isArchived == true { status = .stopped }
         else if r.interruptedAwaitingPerson == true || needsAction || ["blocked", "need_input"].contains(category) { status = .needsYou }
         else if category != nil { status = idle(since: last, now: now) }
-        else if now.timeIntervalSince(last) < 10 * 60 { status = .working }
-        else { status = idle(since: last, now: now) }
+        else { status = quiet(since: last, now: now) }
 
         let folder = r.sshConfig?.remoteCwd ?? r.cwd ?? ""
         return Found(id: r.cliSessionId ?? r.sessionId, title: isPlaceholder(r.title) ? "" : r.title!, folder: folder, recordID: r.sessionId,
@@ -108,10 +107,10 @@ enum ClaudeApp {
     }
 
     /// Cowork's status comes from the end of its event log: a permission request with no answer
-    /// yet is "needs you", a final "result" line is finished, anything else recent is working.
+    /// yet is "needs you", a final "result" line is finished, anything else is working.
     static func found(cowork r: CoworkRecord, auditTail: [String], now: Date = Date()) -> Found {
         let last = date(r.lastActivityAt) ?? now
-        var status: SessionStatus = now.timeIntervalSince(last) < 10 * 60 ? .working : idle(since: last, now: now)
+        var status = quiet(since: last, now: now)
         for line in auditTail.reversed() {
             if line.contains(#""subtype":"permission_request""#) { status = .needsYou; break }
             if line.contains(#""subtype":"permission_response""#) { break }
@@ -120,7 +119,7 @@ enum ClaudeApp {
         }
         if r.isArchived == true { status = .stopped }
         return Found(id: r.cliSessionId ?? r.sessionId, title: r.title ?? "",
-                     folder: r.userSelectedFolders?.first ?? "", sshHost: nil, cowork: true, status: status,
+                     folder: r.userSelectedFolders?.first ?? "", recordID: r.sessionId, sshHost: nil, cowork: true, status: status,
                      created: date(r.createdAt) ?? last, lastActivity: last)
     }
 
@@ -266,8 +265,10 @@ enum ClaudeApp {
         for (tag, attributes) in [("cited", #"\s[^>]*author="user"[^>]*"#), ("message", #"(?:\s[^>]*)?"#)] {
             if let words = tagText(tag, attributes: attributes, in: text).map(clean), !words.isEmpty { return words }
         }
-        if !text.contains("<"), !clean(text).isEmpty { return clean(text) }
-        return nil
+        // Anything else in tags (<name …>…</name>) wasn't typed by a person. A lone "<" was: "why is a < b?".
+        let inTags = text.range(of: #"^\s*<[A-Za-z]|<([A-Za-z][\w-]*)[^>]*>[\s\S]*</\1>"#, options: .regularExpression) != nil
+        let typed = clean(text, keepTags: true)
+        return inTags || typed.isEmpty ? nil : typed
     }
 
     /// The latest request in a message: the person's words, else a coordinator's note, cut to 200 characters.
@@ -305,7 +306,8 @@ enum ClaudeApp {
     }
 
     /// Without tags, file mentions (@"…") or extra spaces.
-    private static func clean(_ text: String) -> String {
+    private static func clean(_ text: String) -> String { clean(text, keepTags: false) }
+    private static func clean(_ text: String, keepTags: Bool) -> String {
         // A message copied into a Claude project's envelope has its < > & written as &lt; &gt; &amp;.
         var text = text
         for (code, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
@@ -318,7 +320,7 @@ enum ClaudeApp {
         // Pasted output (``` blocks) says nothing about the request, unless it is all there is.
         let prose = text.replacingOccurrences(of: #"```[\s\S]*?(```|$)"#, with: " ", options: .regularExpression)
         let kept = prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text.replacingOccurrences(of: "```", with: " ") : prose
-        return kept.replacingOccurrences(of: #"<[^>]*>"#, with: " ", options: .regularExpression)
+        return (keepTags ? kept : kept.replacingOccurrences(of: #"<[^>]*>"#, with: " ", options: .regularExpression))
             .replacingOccurrences(of: #"@"[^"]*""#, with: " ", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
@@ -334,6 +336,12 @@ enum ClaudeApp {
         guard s.count > 60 else { return s }
         let cut = s.prefix(60)
         return String(cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut) + "…"
+    }
+
+    /// Nothing says its turn is over, so it is working, also through a long command that writes nothing.
+    /// After 2 hours of silence it counts as stopped.
+    private static func quiet(since last: Date, now: Date) -> SessionStatus {
+        now.timeIntervalSince(last) > 2 * 3600 ? .stopped : .working
     }
 
     /// Done with its turn: Finished, or Stopped after 2 quiet hours.
@@ -361,9 +369,11 @@ enum ClaudeApp {
         var parkedJobId: String?
     }
 
-    static func running() -> [Running] {
-        let dir = URL(fileURLWithPath: Paths.home + "/.claude/sessions")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    /// `configDirs` are the config folders of your Claude logins (~/.claude, and any CLAUDE_CONFIG_DIR).
+    static func running(configDirs: Set<String>) -> [Running] {
+        let files = configDirs.sorted().flatMap { dir in
+            (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir + "/sessions"), includingPropertiesForKeys: nil)) ?? []
+        }
         return files.filter { $0.pathExtension == "json" }.compactMap { decode(Running.self, $0) }
     }
 

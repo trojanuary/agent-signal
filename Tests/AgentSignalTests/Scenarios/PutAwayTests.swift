@@ -53,7 +53,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // You open agy, hide its Starting card, then type your first request.
     func test_firstRequestBringsBackAnAgyCardHiddenWhileStarting() {
-        XCTExpectFailure("Known issue 16: A card put away before its agent was closed or had started ignores your next request")
         hook(.agy, "SessionStart", "g1", folder: "/work/app", configDir: Paths.home + "/.gemini"); tick()
         expect("app: starting")
         store.setHidden(card("g1")!, true); tick(); expect()
@@ -63,7 +62,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Remove an agy card in the middle of a turn, restart AgentSignal, the same turn goes on.
     func test_removedAgyCardStaysAwayWhenAgentSignalRestartsMidTurn() {
-        XCTExpectFailure("Known issue 15: A card put away in the middle of a turn returns after AgentSignal restarts")
         let home = Paths.home + "/.gemini"
         hook(.agy, "PreInvocation", "g1", folder: "/work/app", ask: "Big job", configDir: home); tick()
         store.remove(card("g1")!)
@@ -77,7 +75,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Hide a finished opencode card, quit opencode, open it again: you asked for nothing new.
     func test_hiddenOpencodeCardStaysHiddenWhenOpencodeIsReopened() {
-        XCTExpectFailure("Known issue 14: Hidden opencode cards return when opencode is reopened")
         opencode([("oc", "/work/app", false, 5)]); tick()
         expect("oc: finished")
         store.setHidden(card("oc")!, true); tick(); expect()
@@ -89,7 +86,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Quit opencode, Clear the stopped cards, open opencode again.
     func test_clearedOpencodeCardsStayClearedWhenOpencodeIsReopened() {
-        XCTExpectFailure("Known issue 14: Hidden opencode cards return when opencode is reopened")
         opencode([("one", "/work/app", false, 5), ("two", "/work/api", false, 9)]); tick()
         OpenCode.isRunning = { false }; tick()
         expect("one: stopped", "two: stopped")
@@ -145,7 +141,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Same, but you remove the whole project.
     func test_removedProjectDoesNotComeBackThroughRemoteControl() {
-        XCTExpectFailure("Known issue 8: A removed session with Remote Control returns as an \"Another computer\" card")
         var copy = cloud("session_abc", .finished, title: "Fix login", repo: "acme/app"); copy.remoteControl = true
         claude("UserPromptSubmit", ask: "Fix login", pid: getpid())
         claudeSays("busy", more: #","bridgeSessionId":"cse_abc""#); tick()
@@ -169,7 +164,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Hide a project, then start a new turn in its cloud session, as a terminal request would.
     func test_newCloudTurnShowsItsHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         sync(cloud("c1", .finished)); expect("c1: finished")
         store.setHidden(store.data.projects[0], true); expect()
         restart(); sync(cloud("c1", .finished)); expect()
@@ -179,7 +173,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Hide a project, then start a brand-new session over SSH in its folder.
     func test_newSSHSessionShowsItsHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         claude("UserPromptSubmit", ask: "Old"); claude("Stop"); tick()
         store.setHidden(store.data.projects[0], true); expect()
         claudeApp("h1", title: "Sim", more: ssh); tick()
@@ -197,7 +190,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Hide a project, open Hidden in the popover and press Show on one of its cards.
     func test_showInTheHiddenListBringsBackACardOfAHiddenProject() {
-        XCTExpectFailure("Known issue 18: Show does nothing on a card of a hidden project")
         claude("Stop"); tick()
         store.setHidden(store.data.projects[0], true); expect()
         XCTAssertEqual(store.hiddenSessions.count, 1)

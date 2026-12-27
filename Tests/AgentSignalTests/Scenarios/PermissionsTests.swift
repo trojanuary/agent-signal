@@ -39,21 +39,19 @@ final class PermissionsTests: ReplayTestCase {
 
     // Two subagents of one session ask at once. You allow the newer one; the older one is still waiting.
     func test_answeringOneSubagentsRequestLeavesTheOtherWaiting() {
-        XCTExpectFailure("Known issue 2: When two requests wait, answering one hides the other")
         let a = UUID().uuidString, b = UUID().uuidString
         claude("UserPromptSubmit", ask: "Audit both services"); tick()
         claude("PreToolUse", tool: "Bash", more: ["agent_id": "one"]); claude("PermissionRequest", tool: "Bash", input: "rm -r build", decision: a, more: ["agent_id": "one"]); tick()
         claude("PreToolUse", tool: "Bash", more: ["agent_id": "two"]); claude("PermissionRequest", tool: "Bash", input: "npm publish", decision: b, more: ["agent_id": "two"]); tick()
-        expect("app: needsYou (Allow Bash: npm publish?)"); XCTAssertEqual(buttons, b)
-        store.answer(only(), allow: true); claude("PermissionResolved", decision: b); tick()
-        XCTAssertEqual(received(b), "allow"); XCTAssertNil(received(a))
-        XCTAssertEqual(only().status, .needsYou, "the first subagent still waits for you")
-        XCTAssertEqual(buttons, a, "and can still be answered")
+        expect("app: needsYou (Allow Bash: rm -r build?)"); XCTAssertEqual(buttons, a, "the oldest question stays up")
+        store.answer(only(), allow: true); claude("PermissionResolved", decision: a); tick()
+        XCTAssertEqual(received(a), "allow"); XCTAssertNil(received(b))
+        expect("app: needsYou (Allow Bash: npm publish?)", because: "the second subagent still waits for you")
+        XCTAssertEqual(buttons, b, "and can still be answered")
     }
 
     // You Deny. Claude reads "Denied from AgentSignal", carries on, and answers in text.
     func test_afterDenyTheAgentIsStillWorkingAndYouHearWhenItFinishes() {
-        XCTExpectFailure("Known issue 4: Deny shows Finished at once, though the agent goes on")
         let a = UUID().uuidString
         claude("UserPromptSubmit", ask: "Clean up"); claude("PreToolUse", tool: "Bash"); claude("PermissionRequest", tool: "Bash", input: "rm -r build", decision: a); tick()
         store.unread = []; store.answer(only(), allow: false)
@@ -80,7 +78,6 @@ final class PermissionsTests: ReplayTestCase {
 
     // Claude asks you a multiple-choice question. The real helper reports it while answering is on.
     func test_aQuestionFromClaudeShowsTheQuestionAndNoAllowButton() {
-        XCTExpectFailure("Known issue 20: Claude's questions and plans read \"Allow AskUserQuestion: questions?\" with Allow and Deny")
         answerWaitsFor(3)
         let json = #"{"hook_event_name":"PermissionRequest","session_id":"s1","cwd":"/work/app","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which database should I use?","header":"DB","options":[{"label":"Postgres"},{"label":"SQLite"}]}]}}"#
         runBinary(["hook", "claude"], stdin: json) {
@@ -94,7 +91,6 @@ final class PermissionsTests: ReplayTestCase {
 
     // Claude finishes planning and asks you to approve the plan.
     func test_planApprovalSaysWhatThePlanIs() {
-        XCTExpectFailure("Known issue 20: Claude's questions and plans read \"Allow AskUserQuestion: questions?\" with Allow and Deny")
         let json = #"{"hook_event_name":"PermissionRequest","session_id":"s1","cwd":"/work/app","tool_name":"ExitPlanMode","tool_input":{"plan":"Move the login to OAuth\n1. add the client\n2. migrate users"}}"#
         runBinary(["hook", "claude"], stdin: json)
         tick()
@@ -104,7 +100,6 @@ final class PermissionsTests: ReplayTestCase {
 
     // A request waits; you click the card's check mark instead. No button may be left that does nothing.
     func test_markingAWaitingCardFinishedTakesItsButtonsAway() {
-        XCTExpectFailure("Known issue 32: Allow and Deny stay on a card that can't be answered anymore")
         let a = UUID().uuidString
         claude("UserPromptSubmit", ask: "Deploy"); claude("PermissionRequest", tool: "Bash", input: "./deploy.sh", decision: a); tick()
         store.setStatus(only(), .finished)
@@ -196,13 +191,14 @@ final class PermissionsTests: ReplayTestCase {
         expect("app: working"); XCTAssertEqual(received(a), "allow")
     }
 
-    // A removed card stays away through a request and its timeout, and returns with your next message.
-    func test_aRemovedCardStaysAwayThroughARequestAndItsTimeout() {
+    // A removed card returns when its session asks for permission, and still waits after AgentSignal's own buttons time out.
+    func test_aRemovedCardReturnsWithARequestAndOutlivesItsTimeout() {
         let a = UUID().uuidString
         claude("UserPromptSubmit", ask: "Test"); tick()
         store.remove(only())
-        claude("PreToolUse", tool: "Bash"); claude("PermissionRequest", tool: "Bash", input: "npm test", decision: a); tick(); expect()
-        claude("PermissionResolved", decision: a); restart(); expect()
+        claude("PreToolUse", tool: "Bash"); claude("PermissionRequest", tool: "Bash", input: "npm test", decision: a); tick()
+        expect("app: needsYou (Allow Bash: npm test?)"); XCTAssertEqual(buttons, a)
+        claude("PermissionResolved", decision: a); restart(); expect("app: needsYou (Allow Bash: npm test?)"); XCTAssertNil(buttons)
         claude("UserPromptSubmit", ask: "Again"); tick()
         expect("app: working"); XCTAssertNil(buttons)
     }

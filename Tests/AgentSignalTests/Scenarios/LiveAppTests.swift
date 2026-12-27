@@ -9,7 +9,6 @@ final class LiveAppTests: ReplayTestCase {
 
     // The Rename dialog is open, the turn ends behind it, then you press Rename.
     func test_renamingDoesNotBringBackTheOldStatus() {
-        XCTExpectFailure("Known issue 6: Renaming a card or saving an account puts its old status and numbers back")
         claude("UserPromptSubmit", ask: "Fix the login bug", pid: getpid()); tick()
         var inDialog = card("s1")!                 // MainWindow keeps this copy while the dialog is open
         claude("Stop", pid: getpid()); tick()
@@ -45,7 +44,6 @@ final class LiveAppTests: ReplayTestCase {
 
     // You're about to click Allow on the top card when another session asks something too.
     func test_aNewPermissionDoesNotTakeThePlaceOfTheOneYouAreReading() {
-        XCTExpectFailure("Known issue 3: New activity moves cards under the pointer, so Allow can approve the wrong request")
         claude("PermissionRequest", "mail", folder: "/work/mail", tool: "Bash", input: "ls docs", minutesAgo: 1, decision: UUID().uuidString); tick()
         XCTAssertEqual(store.sessions(status: .needsYou).map(\.id), ["mail"])
         claude("PermissionRequest", "shop", folder: "/work/shop", tool: "Bash", input: "rm -rf build", pid: getpid(), decision: UUID().uuidString); tick()

@@ -233,7 +233,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // A terminal repeats what the card already shows; the newer, higher saved copy must still be read.
     func test_aRepeatedStatusLineDoesNotHideANewerSavedCopy() {
-        XCTExpectFailure("Known issue 30: A terminal that repeats old numbers hides newer ones, so an 85% alert is missed")
         let week = inHours(50)
         statusLine(week: (50, week)); tick()
         letTimePass(hours: 3)
@@ -366,7 +365,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // With live usage off, after an extra-usage grant the terminal you use reports less, and the bar follows it.
     func test_withOnlyTheStatusLineAGrantLowersTheBar() {
-        XCTExpectFailure("Known issue 80: With live usage off, a lower number from the terminal you use doesn't lower the bar")
         UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         let five = inHours(3)
         statusLine(five: (96, five)); tick()

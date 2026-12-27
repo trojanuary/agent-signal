@@ -137,7 +137,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// Your login is Personal now. You reopen a Business chat from weeks ago: that's a Business row, not a second Personal one.
     func test_reopeningAnOldBusinessChatAddsNoSecondPersonalRow() {
-        XCTExpectFailure("Known issue 38: Removing, adding back or naming Codex rows mixes up Personal and Business")
         codexLogin(me, plan: "pro")
         for day in 11...18 { codexLog("d\(day)", plan: "pro", used: Double(day), readMinutesAgo: Double(20 - day) * 1440, day: "2026/12/\(day)") }
         tick()
@@ -153,7 +152,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You sign out and in with another email. The first login's nearly used up limit isn't the new one's.
     func test_signingInWithAnotherEmailDoesNotCopyTheOldNumbers() {
-        XCTExpectFailure("Known issue 10: A new Codex email gets the old email's limits, rows and chats")
         codexLogin(me, plan: "pro")
         codexLog("a", plan: "pro", used: 95, readMinutesAgo: 60); tick()
         XCTAssertEqual(limitAlerts(), ["Codex · Personal: Weekly 95% used"])
@@ -168,7 +166,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// Your first email has Personal and Business. The second has only Personal, so it gets no Business row.
     func test_anotherEmailGetsNoBusinessRowFromTheFirstOnesLogs() {
-        XCTExpectFailure("Known issue 10: A new Codex email gets the old email's limits, rows and chats")
         codexLogin(me, plan: "business")
         codexLog("a", plan: "business", used: 40, readMinutesAgo: 300); tick()
         codexLogin(me, plan: "pro")
@@ -181,7 +178,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You go to another email for a day and come back. The first one shows its own last numbers.
     func test_goingBackToTheFirstEmailShowsItsOwnNumbers() {
-        XCTExpectFailure("Known issue 10: A new Codex email gets the old email's limits, rows and chats")
         codexLogin(me, plan: "pro")
         codexLog("a", plan: "pro", used: 20, readMinutesAgo: 1440); tick()
         codexLogin(other, plan: "plus")
@@ -195,7 +191,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// `codex login` with another email and right away a new chat. Its log has no limits yet. It's the new login's chat.
     func test_theFirstChatAfterSigningInWithAnotherEmailIsTheNewLogins() {
-        XCTExpectFailure("Known issue 10: A new Codex email gets the old email's limits, rows and chats")
         codexLogin(me, plan: "pro"); codexChat("x1", title: "Old", source: "cli"); codexChat("x2", title: "New", source: "cli")
         codex("UserPromptSubmit", ask: "One", more: ["transcript_path": codexLog("x1", plan: "pro", used: 20, readMinutesAgo: 60)]); tick()
         XCTAssertEqual(account(of: "x1"), "Personal, \(me)")
@@ -348,7 +343,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// Two logins in two folders. You remove the first one's row: its chats don't become the other login's.
     func test_removingARowDoesNotGiveItsChatsToAnotherLogin() {
-        XCTExpectFailure("Known issue 10: A new Codex email gets the old email's limits, rows and chats")
         codexLogin(me, plan: "pro"); codexLogin(other, plan: "pro", home: ".codex-work")
         codexChat("x1", title: "Mine", source: "cli")
         codexLog("b", plan: "pro", used: 60, readMinutesAgo: 20, home: ".codex-work")
@@ -446,7 +440,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// New numbers arrive while the Edit window is open. Saving the new name doesn't bring the old numbers back.
     func test_savingANameKeepsNumbersThatCameInMeanwhile() {
-        XCTExpectFailure("Known issue 6: Renaming a card or saving an account puts its old status and numbers back")
         codexLogin(me, plan: "plus"); live(plan: "plus", used: 40); tick()
         XCTAssertEqual(rows, ["Personal, \(me), Plus, Weekly 40%"])
         var edited = row("Personal")   // the Edit window opens with this copy

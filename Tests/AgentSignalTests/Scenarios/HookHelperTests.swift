@@ -333,6 +333,9 @@ final class HookHelperTests: ReplayTestCase {
         send(#"{"hookEventName":"PreToolUse","conversationId":"g1","workspacePaths":["/work/agy-app"],"tool_name":"run_command","tool_input":{"CommandLine":"swift test"}}"#, agent: "agy")
         send(#"{"hookEventName":"PostInvocation","conversationId":"g1","workspacePaths":["/work/agy-app"]}"#, agent: "agy")
         tick()
+        expect("agy-app: working", because: "only one model call of the turn is over")
+        send(#"{"hookEventName":"Stop","conversationId":"g1","workspacePaths":["/work/agy-app"]}"#, agent: "agy")
+        tick()
         expect("agy-app: finished")
         XCTAssertNotNil(store.data.accounts.first { $0.agent == .agy }?.plan)
     }

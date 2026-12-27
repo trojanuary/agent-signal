@@ -11,14 +11,19 @@ struct SessionCard: View {
     @State private var renaming = false
     @State private var newName = ""
     @FocusState private var nameFocused: Bool
+    @State private var movedAt = Date.distantPast   // when the card last moved, or asked something else
+
+    /// Allow and Deny. A click just after the card moved was meant for what was in its place, so it does nothing.
+    private func answer(allow: Bool) {
+        guard Date().timeIntervalSince(movedAt) > 0.7 else { return }
+        store.answer(session, allow: allow)
+    }
 
     /// Saves the name typed after a click on the pencil. From then on the agent's own title no longer replaces it.
     private func rename() {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty, name != session.title {
-            var renamed = session
-            renamed.title = name
-            store.update(renamed)
+            store.edit(session.id) { $0.title = name }
         }
         renaming = false
     }
@@ -130,8 +135,8 @@ struct SessionCard: View {
             }
             if session.pendingDecisionID != nil {
                 HStack(spacing: 6) {
-                    SmallButton("Allow", primary: true) { store.answer(session, allow: true) }
-                    SmallButton("Deny") { store.answer(session, allow: false) }
+                    SmallButton("Allow", primary: true) { answer(allow: true) }
+                    SmallButton("Deny") { answer(allow: false) }
                 }
             }
         }
@@ -142,6 +147,8 @@ struct SessionCard: View {
         .contentShape(Rectangle())
         .onTapGesture { onSelect(session) }
         .onHover { hovering = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("cards")).minY } action: { _ in movedAt = Date() }
+        .onChange(of: session.requests?.first) { movedAt = Date() }
         .contextMenu {
             Button("Open") { Actions.open(session) }
             Button("Reveal in Finder") { Actions.reveal(folder: session.folder) }
@@ -389,7 +396,7 @@ struct ProjectCard: View {
                 ForEach(sessions.sorted { $0.started < $1.started }) { s in
                     HStack(spacing: 6) {
                         AgentIcon(agent: s.agent, runsIn: s.runsIn, account: store.account(s.accountID), size: 14)
-                        if renaming == s.id { nameField { var c = s; c.title = $0; store.update(c) } }
+                        if renaming == s.id { nameField { name in store.edit(s.id) { $0.title = name } } }
                         else { Text(s.title).font(.system(size: 11.5)).lineLimit(1) }
                         Spacer(minLength: 4)
                         StatusLabel(session: s)
@@ -426,7 +433,7 @@ struct ProjectCard: View {
         MarkAsButtons(session: s)
         Menu("Move to project") {
             ForEach(store.data.projects.filter { $0.id != project.id }) { p in
-                Button(p.name) { var c = s; c.projectID = p.id; store.update(c) }
+                Button(p.name) { store.edit(s.id) { $0.projectID = p.id } }
             }
         }
         Divider()

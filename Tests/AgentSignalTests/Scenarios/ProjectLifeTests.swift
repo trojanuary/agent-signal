@@ -36,7 +36,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You start Claude in app, it runs `cd web`, then Claude names the session: the card takes the name.
     func test_sessionThatChangedFolderStillGetsClaudesName() {
-        XCTExpectFailure("Known issue 19: After the agent runs `cd`, the card's folder, name and Resume are wrong")
         let log = Paths.home + "/.claude/projects/-work-app/s1.jsonl"
         let more = ["transcript_path": log]
         claude("SessionStart", folder: "/work/app", more: more); tick()
@@ -63,7 +62,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You once asked something in ~/code itself. Weeks later a session in the repo ~/code/web gets its own project.
     func test_repoInsideAFolderYouOnceUsedGetsItsOwnProject() {
-        XCTExpectFailure("Known issue 27: A repo inside a folder you once used joins that folder's project")
         gitRepo(code + "/web", remote: "acme/web")
         realClaude("UserPromptSubmit", "a", folder: code)
         realClaude("Stop", "a", folder: code)
@@ -168,7 +166,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You hide a project. Next day you start a new opencode session in that folder: you see it.
     func test_newOpencodeSessionShowsItsHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         claude("UserPromptSubmit", folder: "/work/app", ask: "x"); claude("Stop", folder: "/work/app"); tick()
         store.setHidden(named("app"), true)
         letTimePass(hours: 24); restart()
@@ -178,7 +175,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // Same with a new Code tab session in the Claude app.
     func test_newClaudeAppSessionShowsItsHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         claudeApp("one", title: "Old work"); tick()
         store.setHidden(named("app"), true)
         claudeApp("two", title: "New work"); tick()
@@ -187,7 +183,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You hid a project; later you start a new cloud session on that repo.
     func test_newCloudSessionShowsItsHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         store.syncCloud([cloud("c1", .finished, minutesAgo: 5)], agent: .claude, home: "/c")
         store.setHidden(named("web"), true)
         store.syncCloud([cloud("c1", .finished, minutesAgo: 5), cloud("c2", .working)], agent: .claude, home: "/c"); tick()
@@ -196,18 +191,16 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You add a session by hand for a folder whose project is hidden: the card appears.
     func test_sessionYouAddByHandShowsInAHiddenProject() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         claude("UserPromptSubmit", ask: "x"); claude("Stop"); tick()
         store.setHidden(named("app"), true)
         store.addManualSession(title: "Job on the cluster", agent: .claude, projectID: nil, machine: "hpc", folder: "/work/app", status: .working, note: "")
-        XCTAssertEqual(store.sessions.map(\.title), ["Job on the cluster"])
+        expect("Job on the cluster: working", "app: finished", because: "the whole project is back")
     }
 
     // MARK: Removed projects
 
     // A Claude app project with three threads. You remove it; the next online check must not bring it back.
     func test_removedClaudeProjectStaysGoneWhenItsThreadsAreAskedFor() {
-        XCTExpectFailure("Known issue 8: A removed session with Remote Control returns as an \"Another computer\" card")
         claudeProjects([("t1", "Research"), ("t2", "Research"), ("t3", "Research")]); tick()
         XCTAssertEqual(names, ["Research"])
         store.remove(named("Research")); restart(); tick()
@@ -337,7 +330,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You keep a second clone of the same repo: one project per repo.
     func test_secondCloneOfARepoJoinsItsProject() {
-        XCTExpectFailure("Known issue 78: A second clone or a moved repo gets a new project")
         gitRepo(code + "/app", remote: "acme/app"); gitRepo(Paths.home + "/review/app", remote: "acme/app")
         realClaude("UserPromptSubmit", "a", folder: code + "/app")
         realClaude("UserPromptSubmit", "b", folder: Paths.home + "/review/app")
@@ -346,7 +338,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You rename and drag a project, then move the repo's folder on disk: it is still your project, in its place.
     func test_movedRepoKeepsYourProjectNameAndPlace() {
-        XCTExpectFailure("Known issue 78: A second clone or a moved repo gets a new project")
         let old = code + "/app", new = Paths.home + "/work/app"
         gitRepo(old, remote: "acme/app")
         realClaude("UserPromptSubmit", "a", folder: old); realClaude("Stop", "a", folder: old)

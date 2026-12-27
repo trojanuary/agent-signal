@@ -176,9 +176,7 @@ struct SessionDetailView: View {
 
     /// Edits go straight into the store, so live status updates are never overwritten.
     private func set<T>(_ session: Session, _ keyPath: WritableKeyPath<Session, T>, _ value: T) {
-        var s = store.data.sessions.first { $0.id == session.id } ?? session
-        s[keyPath: keyPath] = value
-        store.update(s)
+        store.edit(session.id) { $0[keyPath: keyPath] = value }
     }
 
     private func binding<T>(_ session: Session, _ keyPath: WritableKeyPath<Session, T>) -> Binding<T> {

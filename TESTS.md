@@ -26,7 +26,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | S01 | Each Claude Code hook event gives the right status (Starting, Working, Needs you, Finished, Stopped). | ✅ |
 | S02 | Claude's "still idle" reminder is not treated as a question, but a permission prompt is. | ✅ |
 | S03 | Codex hook events give the right status, including Interrupt counting as Finished. | ✅ |
-| S04 | Antigravity hook events give the right status. | ✅ |
+| S04 | Antigravity hook events give the right status. One model call ending (PostInvocation) is not the end of the turn. | ✅ |
 | S05 | An unknown event leaves the status unchanged. | ✅ |
 | S06 | Where an agent runs is detected: Terminal, Ghostty, VS Code, the Claude app, the Codex app, the Antigravity app. | ✅ |
 | S07 | Only notifications that are a question for you (permission, a form to fill, a background job waiting) make a card Needs you; sign-in done, a finished job or a mod's message don't. A turn that ends on an API error (StopFailure) is Needs you. | ⏳ |
@@ -246,73 +246,43 @@ above each test tells its story.
 
 | File | Stories about | Tests | Known issues |
 | --- | --- | --- | --- |
-| `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 13 |
-| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 16 |
-| `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 2 |
-| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 5 |
-| `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 22 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 10 |
-| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 16 |
-| `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 16 |
-| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 14 |
-| `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 5 |
+| `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 5 |
+| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 10 |
+| `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 1 |
+| `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 1 |
+| `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 12 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 8 |
+| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 12 |
+| `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 9 |
+| `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 10 |
+| `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 4 |
 | `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 7 |
-| `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 7 |
-| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 4 |
-| `LiveAppTests` | Stories first seen by clicking around in the running app | 8 | 5 |
-| `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 14 |
-| `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 6 |
-| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 18 |
-| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 9 |
-| `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 3 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 6 |
+| `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 5 |
+| `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 2 |
+| `LiveAppTests` | Stories first seen by clicking around in the running app | 8 | 3 |
+| `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 6 |
+| `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 1 |
+| `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 9 |
+| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 1 |
+| `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 4 |
 
 ## Known issues
 
-198 of the 416 scenarios show something that is wrong today. Each has a line such as
+110 of the 416 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 7: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 7` to find an issue's tests.
 
 | # | Severity | What goes wrong | Where | Tests |
 | --- | --- | --- | --- | --- |
-| 1 | High | A helper agent's step clears another helper's waiting question | Store.swift apply, HookCLI.swift | 3 |
-| 2 | High | When two requests wait, answering one hides the other | Store.swift answer, HookInstaller.swift (opencode plugin) | 3 |
-| 3 | High | New activity moves cards under the pointer, so Allow can approve the wrong request | Store.swift sessions | 1 |
-| 4 | High | Deny shows Finished at once, though the agent goes on | Store.swift answer | 2 |
-| 5 | High | No Finished alert when a turn ends right after a permission request | Store.swift notify | 2 |
-| 6 | High | Renaming a card or saving an account puts its old status and numbers back | Store.swift update, MainWindow.swift, Cards.swift | 3 |
-| 7 | High | Antigravity shows Finished, with an alert, after every model call | Store.swift status(for:) | 5 |
-| 8 | High | A removed session with Remote Control returns as an "Another computer" card | Store.swift remove, syncCloud | 3 |
-| 9 | High | Two Codex logins stop each other's cloud tasks, with false alerts | Store.swift syncCloud | 1 |
-| 10 | High | A new Codex email gets the old email's limits, rows and chats | Store.swift Codex accounts | 5 |
-| 11 | High | An opencode sub-agent gets its own card and alert, and its question is lost | OpenCode.swift, HookInstaller.swift | 2 |
-| 12 | High | An opencode turn that was cut off flickers between Stopped and Working, with repeated alerts | Store.swift syncOpenCode, OpenCode.swift | 2 |
-| 13 | High | opencode's questions and errors don't show as Needs you | HookInstaller.swift (opencode plugin) | 2 |
-| 14 | High | Hidden opencode cards return when opencode is reopened | Store.swift follow | 2 |
-| 15 | High | A card put away in the middle of a turn returns after AgentSignal restarts | Store.swift putAwayMidTurn | 4 |
-| 16 | High | A card put away before its agent was closed or had started ignores your next request | Store.swift putAwayMidTurn | 5 |
-| 17 | High | A hidden project stays hidden when new work starts in it | Store.swift showProject | 7 |
-| 18 | High | Show does nothing on a card of a hidden project | PopoverView.swift | 1 |
-| 19 | High | After the agent runs `cd`, the card's folder, name and Resume are wrong | Store.swift apply | 2 |
-| 20 | High | Claude's questions and plans read "Allow AskUserQuestion: questions?" with Allow and Deny | Models.swift, HookCLI.swift | 2 |
-| 21 | High | Sign-in, login, hook approval and stopped-session alerts never return once hidden | Store.swift attention | 4 |
-| 22 | High | A request containing "<" gives no name and no second line | ClaudeApp.swift ask(in:) | 2 |
-| 23 | High | A long quiet command in the Claude app counts as finished after 10 minutes | ClaudeApp.swift | 4 |
-| 24 | High | Esc in the Code tab without hooks repeats the Finished alert | Store.swift syncClaudeApp | 1 |
-| 25 | High | A waiting Claude app session you marked finished waits again the next day | Store.swift syncClaudeApp | 1 |
-| 26 | High | A Claude app session becomes two cards, or returns, when its id comes late or changes | ClaudeApp.swift, Store.swift | 4 |
-| 27 | High | A repo inside a folder you once used joins that folder's project | Store.swift projectFor | 1 |
-| 28 | High | Esc isn't noticed in a login with its own config folder | ClaudeApp.swift | 1 |
-| 29 | High | After the app is moved, Codex hooks and the status line still point at the old place | HookInstaller.swift | 1 |
-| 30 | High | A terminal that repeats old numbers hides newer ones, so an 85% alert is missed | Store.swift usage | 1 |
 | 31 | Medium | An allowed command still says Needs you until it ends | Store.swift | 2 |
-| 32 | Medium | Allow and Deny stay on a card that can't be answered anymore | Store.swift setStatus, Cards.swift | 2 |
+| 32 | Medium | Allow and Deny stay on a card that can't be answered anymore | Store.swift setStatus, Cards.swift | 1 |
 | 33 | Medium | The same limit alerts again, or loses its snooze, when its reset time moves a little | Store.swift limit alerts, snoozeKey | 3 |
 | 34 | Medium | Old limits from an idle terminal or a closed app replace newer ones | Store.swift usage | 7 |
 | 35 | Medium | The stopped-sessions reminder repeats or loses its snooze when one card goes | Store.swift attention | 3 |
 | 36 | Medium | An Esc from hours ago says "finished now" | Store.swift syncClaudeCode | 1 |
 | 37 | Medium | Codex accounts without a plan, or added by hand, disappear at every restart | Store.swift load | 4 |
-| 38 | Medium | Removing, adding back or naming Codex rows mixes up Personal and Business | Store.swift Codex accounts | 5 |
+| 38 | Medium | Removing, adding back or naming Codex rows mixes up Personal and Business | Store.swift Codex accounts | 4 |
 | 39 | Medium | The account you pick for a chat is changed back | Store.swift Codex accounts | 1 |
 | 40 | Medium | Chats from a second Codex folder lose their title, their card or Resume | Store.swift, Actions.swift | 3 |
 | 41 | Medium | A Codex chat that runs for weeks stops updating the limits | Usage reader | 1 |
@@ -323,12 +293,12 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | 46 | Medium | A locked, rebuilt or slightly late opencode database stops working cards | OpenCode.swift | 3 |
 | 47 | Medium | A waiting card you hid returns as soon as you answer it | Store.swift follow | 2 |
 | 48 | Medium | Names given in the Claude app don't reach the card | Store.swift syncClaudeApp | 3 |
-| 49 | Medium | Remote Control's cleanup hides cards you brought back, and loses a name you gave | Store.swift | 3 |
+| 49 | Medium | Remote Control's cleanup hides cards you brought back, and loses a name you gave | Store.swift | 2 |
 | 50 | Medium | Open goes to the Claude app for a session you continued in Terminal | Store.swift syncClaudeApp | 1 |
 | 51 | Medium | A snoozed card stays asleep when a different question comes | Store.swift follow | 2 |
 | 52 | Medium | The Claude app's notes are shown late, or not used | Store.swift syncClaudeApp, ClaudeApp.swift | 4 |
 | 53 | Medium | Cloud threads that were quiet, or behind 30 newer ones, are no longer followed | Store.swift, Online.swift | 4 |
-| 54 | Medium | Cloud cards you hid, removed or marked return without anything new | Store.swift syncCloud, follow | 5 |
+| 54 | Medium | Cloud cards you hid, removed or marked return without anything new | Store.swift syncCloud, follow | 4 |
 | 55 | Medium | Codex cloud tasks: a failed one says Finished, and an older one that still runs says Stopped | Online.swift | 2 |
 | 56 | Medium | An expired sign-in is silent when only Cloud sessions is on | Online.swift | 1 |
 | 57 | Medium | Half an emoji or a broken character drops the whole event | HookCLI.swift | 4 |
@@ -349,12 +319,6 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | 72 | Low | The menu bar number is late when a session reaches two days | Store.swift | 1 |
 | 73 | Low | Names stop at "e.g.", and typed `&amp;` becomes `&` | ClaudeApp.swift | 2 |
 | 74 | Low | Deleting an opencode session AgentSignal never showed adds a hidden card | Store.swift apply | 1 |
-| 75 | Medium | A removed card stays away when its session asks for permission | Store.swift apply | 1 |
-| 76 | Medium | A question asked while AgentSignal was closed gives no alert when it opens | Store.swift notify | 1 |
-| 77 | Medium | A removed Codex cloud task never returns, even when you send it a follow-up | Store.swift syncCloud | 1 |
-| 78 | Medium | A second clone or a moved repo gets a new project | Store.swift projectFor | 2 |
-| 79 | Low | Pressing Esc in Codex gives a Finished alert | Store.swift notify | 1 |
-| 80 | Low | With live usage off, a lower number from the terminal you use doesn't lower the bar | Store.swift usage | 1 |
 
 ## Bugs these tests found (all fixed)
 

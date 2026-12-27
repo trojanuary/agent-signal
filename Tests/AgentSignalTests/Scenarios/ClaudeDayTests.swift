@@ -46,7 +46,6 @@ final class ClaudeDayTests: ReplayTestCase {
 
     // A second login (CLAUDE_CONFIG_DIR=~/.claude-work): you press Esc during a turn, then on a permission prompt.
     func test_escIsNoticedInASessionWithItsOwnConfigFolder() {
-        XCTExpectFailure("Known issue 28: Esc isn't noticed in a login with its own config folder")
         let work = Paths.home + "/.claude-work", file = work + "/sessions/\(getpid()).json"
         func says(_ status: String) {
             TestEnv.write(#"{"pid":\#(getpid()),"sessionId":"w1","status":"\#(status)","statusUpdatedAt":\#((Date().timeIntervalSince1970 + 1) * 1000)}"#, to: file)
@@ -58,7 +57,7 @@ final class ClaudeDayTests: ReplayTestCase {
         expect("app: finished")
         hook(.claude, "UserPromptSubmit", "w1", folder: "/work/app", ask: "Try again", pid: getpid(), terminal: "Apple_Terminal", configDir: work)
         hook(.claude, "PermissionRequest", "w1", folder: "/work/app", tool: "Bash", input: "npm test", pid: getpid(), terminal: "Apple_Terminal", configDir: work)
-        tick()
+        says("busy"); tick()
         expect("app: needsYou (Allow Bash: npm test?)")
         says("idle"); tick()                                         // Esc on the prompt
         expect("app: finished")
@@ -67,7 +66,6 @@ final class ClaudeDayTests: ReplayTestCase {
 
     // Claude runs `cd frontend` during a turn; later you close the terminal and want to resume the session.
     func test_cdDuringATurnKeepsTheFolderTheSessionResumesFrom() {
-        XCTExpectFailure("Known issue 19: After the agent runs `cd`, the card's folder, name and Resume are wrong")
         claude("SessionStart", folder: "/work/app", pid: getpid(), more: ["source": "startup"])
         claude("UserPromptSubmit", folder: "/work/app", ask: "Run the frontend tests", pid: getpid()); tick()
         claude("PreToolUse", folder: "/work/app", pid: getpid()); claude("PostToolUse", folder: "/work/app/frontend", pid: getpid())
@@ -100,7 +98,6 @@ final class ClaudeDayTests: ReplayTestCase {
 
     // Two subagents run side by side. One asks for permission; the other keeps reading files.
     func test_aSubagentThatKeepsWorkingDoesNotHideAnothersPermissionPrompt() {
-        XCTExpectFailure("Known issue 1: A helper agent's step clears another helper's waiting question")
         claude("UserPromptSubmit", ask: "Review the whole repo", pid: getpid()); claudeSays("busy"); tick()
         claude("PreToolUse", pid: getpid(), more: ["agent_id": "a1"])
         claude("PermissionRequest", tool: "Bash", input: "npm test", pid: getpid(), more: ["agent_id": "a1"]); tick()
@@ -489,7 +486,6 @@ final class ClaudeDayTests: ReplayTestCase {
 
     // You remove a card in the middle of a turn, and then Claude asks for permission.
     func test_aRemovedCardThatAsksForPermissionComesBack() {
-        XCTExpectFailure("Known issue 75: A removed card stays away when its session asks for permission")
         claude("UserPromptSubmit", ask: "Fix the login bug", pid: getpid()); claudeSays("busy"); tick()
         store.remove(card("s1")!)
         claude("PreToolUse", pid: getpid()); claude("PostToolUse", pid: getpid()); tick()

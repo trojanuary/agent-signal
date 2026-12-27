@@ -29,7 +29,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // You deny a command in the terminal, Claude answers without it and ends the turn: you're told.
     func test_turnThatEndsAfterADeniedPermissionSaysItFinished() {
-        XCTExpectFailure("Known issue 5: No Finished alert when a turn ends right after a permission request")
         claude("UserPromptSubmit", ask: "Clean the build"); tick()
         claude("PreToolUse", tool: "Bash", input: "rm -rf build"); tick()
         claude("PermissionRequest", tool: "Bash", input: "rm -rf build"); tick()
@@ -43,7 +42,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // You allow a command, it fails (no PostToolUse for a failed tool), Claude sums up and ends: you're told.
     func test_turnThatEndsAfterAnAllowedCommandFailedSaysItFinished() {
-        XCTExpectFailure("Known issue 5: No Finished alert when a turn ends right after a permission request")
         claude("UserPromptSubmit", ask: "Run the tests"); tick()
         claude("PreToolUse", tool: "Bash", input: "npm test"); tick()
         claude("PermissionRequest", tool: "Bash", input: "npm test"); tick()
@@ -56,7 +54,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Hide "login expired", log in again, weeks later it expires again: the alert is back.
     func test_hiddenLoginAlertComesBackWhenItExpiresAgain() {
-        XCTExpectFailure("Known issue 21: Sign-in, login, hook approval and stopped-session alerts never return once hidden")
         let home = Paths.home + "/.codex"
         store.signInNeeded = [home]
         XCTAssertEqual(alerts("login "), 1)
@@ -74,7 +71,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Hide "Claude Code's sign-in has expired", sign in, it expires again: the alert is back.
     func test_hiddenClaudeSignInAlertComesBackTheNextTime() {
-        XCTExpectFailure("Known issue 21: Sign-in, login, hook approval and stopped-session alerts never return once hidden")
         store.claudeSignInExpired = true
         store.hideAttention(store.attention.first { $0.id == "claude sign-in" }!)
         XCTAssertEqual(store.menuBarCount(), 0)
@@ -86,7 +82,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Hide "Codex hooks aren't approved", approve them, the app moves so they need approval again: you're told.
     func test_hiddenCodexApprovalAlertComesBackWhenHooksChange() throws {
-        XCTExpectFailure("Known issue 21: Sign-in, login, hook approval and stopped-session alerts never return once hidden")
         let home = Paths.home + "/.codex", running = HookInstaller.runningExecutable
         ["codexApprovals", "connectedAgents"].forEach(UserDefaults.standard.removeObject)
         defer {
@@ -140,7 +135,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Hide the stopped line, resume that session, it stops again and lies 2 days: the line is back.
     func test_stoppedLineComesBackWhenAHiddenSessionStopsAgain() {
-        XCTExpectFailure("Known issue 21: Sign-in, login, hook approval and stopped-session alerts never return once hidden")
         ended("api", minutesAgo: 6 * day); tick()
         XCTAssertEqual(alerts("stopped"), 1)
         store.hideAttention(store.attention[0]); tick()

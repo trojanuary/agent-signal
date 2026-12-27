@@ -36,7 +36,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // You ask once; agy calls the model three times with tools in between. It is working until Stop.
     func test_agyStaysWorkingBetweenModelCallsOfOneTurn() {
-        XCTExpectFailure("Known issue 7: Antigravity shows Finished, with an alert, after every model call")
         agy("SessionStart"); tick(); expect("app: starting")
         agy("PreInvocation"); tick(); expect("app: working")
         agy("PreToolUse"); agy("PostToolUse"); tick(); expect("app: working")
@@ -48,7 +47,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // You look at the popover while a long turn runs: no "finished" alert until the turn has ended.
     func test_agyAlertsOnceWhenTheWholeTurnEnds() {
-        XCTExpectFailure("Known issue 7: Antigravity shows Finished, with an alert, after every model call")
         agy("PreInvocation"); tick()
         for call in 1...3 {
             store.unread = []
@@ -63,7 +61,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // A half-hour turn: the card's time counts from your request, not from the latest model call.
     func test_agyTurnTimeCountsFromTheRequest() {
-        XCTExpectFailure("Known issue 7: Antigravity shows Finished, with an alert, after every model call")
         agy("PreInvocation", minutesAgo: 30); tick()
         agy("PostInvocation", minutesAgo: 20); tick()
         agy("PreInvocation", minutesAgo: 19); agy("PreToolUse", minutesAgo: 19); tick()
@@ -73,7 +70,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // You hide the card in the middle of a turn, just as a model call has ended. It stays hidden.
     func test_agyHiddenBetweenModelCallsStaysHidden() {
-        XCTExpectFailure("Known issue 7: Antigravity shows Finished, with an alert, after every model call")
         agy("PreInvocation"); agy("PreToolUse"); agy("PostToolUse"); agy("PostInvocation"); tick()
         store.setHidden(card("g1")!, true); expect()
         agy("PreInvocation"); tick(); expect(because: "the same turn's next model call")
@@ -83,7 +79,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // You remove the card between two model calls of one turn. It stays removed until you ask again.
     func test_agyRemovedBetweenModelCallsStaysRemoved() {
-        XCTExpectFailure("Known issue 7: Antigravity shows Finished, with an alert, after every model call")
         agy("PreInvocation"); agy("PostInvocation"); tick()
         store.remove(card("g1")!); expect()
         agy("PreInvocation"); agy("PreToolUse"); tick(); expect(because: "the same turn goes on")
@@ -94,7 +89,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // Hidden while working, then AgentSignal restarts (an update). The same turn must not bring it back.
     func test_agyHiddenMidTurnStaysHiddenAfterRestart() {
-        XCTExpectFailure("Known issue 15: A card put away in the middle of a turn returns after AgentSignal restarts")
         agy("PreInvocation"); agy("PreToolUse"); tick(); expect("app: working")
         store.setHidden(card("g1")!, true); expect()
         restart(); expect()
@@ -104,7 +98,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // You remove a working card, quit agy (no Stop comes), and resume the conversation tomorrow with a new request.
     func test_agyRemovedThenQuitMidTurnComesBackOnYourNextRequest() {
-        XCTExpectFailure("Known issue 16: A card put away before its agent was closed or had started ignores your next request")
         let first = process()
         agy("PreInvocation", pid: first.processIdentifier); tick()
         store.remove(card("g1")!); expect()
@@ -117,7 +110,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // The same with hide: tomorrow's request in that conversation shows the card again.
     func test_agyHiddenThenQuitMidTurnComesBackOnYourNextRequest() {
-        XCTExpectFailure("Known issue 16: A card put away before its agent was closed or had started ignores your next request")
         let first = process()
         agy("PreInvocation", pid: first.processIdentifier); tick()
         store.setHidden(card("g1")!, true); expect()

@@ -207,7 +207,6 @@ final class TitlesOverTimeTests: ReplayTestCase {
 
     // A first request with a < in it (a comparison, a generic type) gets no name and no second line.
     func test_requestWithAngleBracketStillGetsAName() {
-        XCTExpectFailure("Known issue 22: A request containing \"<\" gives no name and no second line")
         let text = "Why does List<String> crash on empty input?"
         let path = transcript("f1", [said(text)])
         claude("UserPromptSubmit", "f1", folder: "/w/app", more: ["transcript_path": path, "prompt": text])
@@ -218,7 +217,6 @@ final class TitlesOverTimeTests: ReplayTestCase {
 
     // The second line of a later request with a < is never updated.
     func test_laterRequestWithAngleBracketUpdatesTheSecondLine() {
-        XCTExpectFailure("Known issue 22: A request containing \"<\" gives no name and no second line")
         let path = transcript("f2", [said("Run the tests")])
         claude("UserPromptSubmit", "f2", folder: "/w/app", more: ["transcript_path": path, "prompt": "Run the tests"])
         tick()
