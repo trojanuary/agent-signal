@@ -10,7 +10,8 @@
 | Codex doesn't show up | Trust AgentSignal's hooks: click **Trust hooks** in AgentSignal's Settings (or Codex app → **Settings → Hooks**, or `/hooks` in the CLI), then start a **new** chat. **Trust all** in Codex approves every hook in the list, so check it only holds hooks you know. |
 | Codex's Settings → Hooks says "No hooks found" | Codex lists hooks there only for projects open in the app, so on a new Mac it's empty. Click **Trust hooks** in AgentSignal instead, or open a project in Codex first. |
 | "Codex login expired" in Attention | Click it to copy the sign-in command, then paste it into Terminal. |
-| Claude usage stops updating, "sign-in has expired" | Claude Code's sign-in ran out and nothing has renewed it (using only the Claude app doesn't). Run `claude` once in Terminal, then click ↻. AgentSignal never renews it itself, so it never touches your login. |
+| Claude usage says "Updates again the next time Claude Code runs" | Normal. Claude Code's access token lasts a few hours and only Claude Code renews it (using only the Claude app doesn't). Run `claude` once in Terminal and click ↻ to update now. AgentSignal never renews it itself, so it never touches your login. |
+| "Claude Code's sign-in has expired" in Attention | Anthropic refused the sign-in. Run `claude` once in Terminal, sign in if it asks, then click ↻. |
 | Claude limits are empty | AgentSignal shows limits for Pro and Max plans; Free plans have none to show, and Team and Enterprise seats haven't been tested. Check that **Live Claude usage** is on, or install the status line and send a prompt in Claude Code. |
 | Open doesn't go to the right Terminal tab | Allow AgentSignal in **System Settings → Privacy & Security → Automation**. |
 | You moved the app | The hooks point to the old place. Open the app from its new place, then in Settings click **Remove** and **Install** for each agent. |

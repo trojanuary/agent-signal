@@ -418,18 +418,18 @@ final class CloudLifeTests: ReplayTestCase {
         expect("Fix login: stopped")
     }
 
-    // Live Claude usage is off, Cloud sessions is on. The sign-in runs out, so the cloud cards stop updating.
-    func test_expiredSignInIsShownWhenOnlyCloudSessionsIsOn() {
-        XCTExpectFailure("Known issue 56: An expired sign-in is silent when only Cloud sessions is on")
+    // Live Claude usage is off, Cloud sessions is on. The sign-in ends for good, so the cloud cards stop updating.
+    func test_endedSignInIsShownWhenOnlyCloudSessionsIsOn() {
+        XCTExpectFailure("Known issue 56: An ended sign-in is silent when only Cloud sessions is on")
         goOnline()
         UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         list(["running"]); refresh()
         expect("Fix login: working")
-        signIn(expiresIn: -60); refresh(); tick()
-        XCTAssertTrue(store.attention.contains { $0.id == "claude sign-in" }, "or you never learn why the card is stuck on Working")
-        signIn(expiresIn: 3600); list(["idle"]); refresh()
+        signIn(expiresIn: -60, endsIn: -60); refresh(); store.checkSignInEnds(); tick()
+        XCTAssertTrue(store.attention.contains { $0.id.hasPrefix("claude sign-in") }, "or you never learn why the card is stuck on Working")
+        signIn(expiresIn: 3600); list(["idle"]); refresh(); store.checkSignInEnds()
         expect("Fix login: finished")
-        XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
+        XCTAssertFalse(store.attention.contains { $0.id.hasPrefix("claude sign-in") })
     }
 
     // A thread works, goes quiet for hours (Stopped), and then you reply to it on claude.ai.
@@ -478,8 +478,9 @@ final class CloudLifeTests: ReplayTestCase {
         store.discoverAccounts()
     }
 
-    private func signIn(expiresIn seconds: Double) {
-        TestEnv.write(#"{"claudeAiOauth":{"accessToken":"fake","expiresAt":\#(Int((Date().timeIntervalSince1970 + seconds) * 1000))}}"#,
+    private func signIn(expiresIn seconds: Double, endsIn end: Double = 30 * 86400) {
+        let ms = { (seconds: Double) in Int((Date().timeIntervalSince1970 + seconds) * 1000) }
+        TestEnv.write(#"{"claudeAiOauth":{"accessToken":"fake","expiresAt":\#(ms(seconds)),"refreshTokenExpiresAt":\#(ms(end))}}"#,
                       to: Paths.home + "/.claude/.credentials.json")
     }
 

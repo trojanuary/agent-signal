@@ -39,19 +39,20 @@ enum Online {
 
     /// Fetches the limits and hands them to `done` on the main thread. Does nothing if it's too soon.
     /// `now` is the refresh button: it may ask sooner than every 10 minutes.
-    /// `expired` runs when Claude Code's sign-in has run out (or Anthropic says it's no good),
-    /// so the card can say why it isn't updating. Nothing is sent with an expired sign-in.
+    /// `paused` runs when Claude Code's access token is old. That's normal: it lasts a few hours and
+    /// Claude Code renews it the next time it runs. Nothing is sent with an old token.
+    /// `refused` runs when Anthropic says the sign-in is no good.
     @MainActor
-    static func fetchClaudeUsage(now: Bool = false, expired: @escaping @MainActor () -> Void = {},
+    static func fetchClaudeUsage(now: Bool = false, paused: @MainActor () -> Void = {}, refused: @escaping @MainActor () -> Void = {},
                                  done: @escaping @MainActor ([UsageWindow]) -> Void) {
         guard tooSoon("usage", every: now ? 30 : 10 * 60) == false else { return }
-        guard let token = accessToken() else { if claudeSignInExpired { expired() }; return }
+        guard let token = accessToken() else { if claudeTokenIsOld { paused() }; return }
         var request = URLRequest(url: claudeUsageURL, timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         get(request, name: "usage") { json, status in
-            if status == 401 { expired() }
+            if status == 401 { refused() }
             (json as? [String: Any]).map { Store.parseClaudeWindows($0) }.map(done)
         }
     }
@@ -405,14 +406,14 @@ enum Online {
 
     /// Claude Code's access token, if it has one that hasn't expired.
     /// With a fake home (tests), only the fake home's credentials file is read, never the keychain.
-    /// True when the last look found a sign-in whose time had run out.
-    @MainActor static var claudeSignInExpired = false
+    /// True when the last look found an access token whose few hours had run out.
+    @MainActor static var claudeTokenIsOld = false
 
     @MainActor private static func accessToken() -> String? {
-        claudeSignInExpired = false
+        claudeTokenIsOld = false
         guard let oauth = claudeOAuth(), let token = oauth["accessToken"] as? String else { return nil }
         if let expiresMs = oauth["expiresAt"] as? Double, Date(timeIntervalSince1970: expiresMs / 1000) < Date() {
-            claudeSignInExpired = true
+            claudeTokenIsOld = true
             return nil
         }
         return token

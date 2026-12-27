@@ -202,7 +202,7 @@ the real Codex CLI.
 | Test | Checks | Result |
 | --- | --- | --- |
 | L01 | Live Claude usage: the fake login is sent as a plain GET to api.anthropic.com, the windows show on the account, and 91% shows in Attention. | ✅ |
-| L02 | An expired Claude login sends nothing at all, and the card and Attention say it expired. | ✅ |
+| L02 | An old Claude access token sends nothing at all; the card says it waits for Claude Code, and Attention stays quiet. | ✅ |
 | L03 | Claude cloud sessions: the organization comes from `~/.claude.json`, the session shows on Cloud in a project named after its repo, and it stops when it leaves the list. | ✅ |
 | L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the grey card is hidden, and leaving the list doesn't stop it. | ⏳ |
 | L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |
@@ -247,11 +247,11 @@ above each test tells its story.
 | File | Stories about | Tests | Known issues |
 | --- | --- | --- | --- |
 | `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 5 |
-| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 10 |
+| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 9 |
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 1 |
 | `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 1 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 12 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 8 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 7 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 12 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 9 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 10 |
@@ -269,7 +269,7 @@ above each test tells its story.
 
 ## Known issues
 
-110 of the 416 scenarios show something that is wrong today. Each has a line such as
+108 of the 416 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 7: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 7` to find an issue's tests.
 
@@ -300,7 +300,7 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | 53 | Medium | Cloud threads that were quiet, or behind 30 newer ones, are no longer followed | Store.swift, Online.swift | 4 |
 | 54 | Medium | Cloud cards you hid, removed or marked return without anything new | Store.swift syncCloud, follow | 4 |
 | 55 | Medium | Codex cloud tasks: a failed one says Finished, and an older one that still runs says Stopped | Online.swift | 2 |
-| 56 | Medium | An expired sign-in is silent when only Cloud sessions is on | Online.swift | 1 |
+| 56 | Medium | An ended sign-in is silent when only Cloud sessions is on | Online.swift | 1 |
 | 57 | Medium | Half an emoji or a broken character drops the whole event | HookCLI.swift | 4 |
 | 58 | Medium | Very long commands and error messages are kept whole | HookCLI.swift | 2 |
 | 59 | Medium | Events that arrive out of order leave a finished card Working | Store.swift apply | 5 |
@@ -311,10 +311,8 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | 64 | Low | An alert and its bar can differ by 1% | Store.swift | 1 |
 | 65 | Low | The 5-hour bar moves below Weekly after it was away | Store.swift usage | 1 |
 | 66 | Low | A config folder written with a slash at the end becomes a second account | Store.swift | 1 |
-| 67 | Low | The sign-in warning stays after live usage is turned off | Online.swift | 1 |
 | 68 | Low | Hidden and removed cards leave a blue dot | Store.swift unread | 2 |
 | 69 | Low | Reopening a session and quitting it sends a Stopped alert | Store.swift notify | 1 |
-| 70 | Low | One ended sign-in gives two alerts | Store.swift attention | 1 |
 | 71 | Low | "Until tomorrow morning" after midnight lasts 32 hours | Cards.swift | 1 |
 | 72 | Low | The menu bar number is late when a session reaches two days | Store.swift | 1 |
 | 73 | Low | Names stop at "e.g.", and typed `&amp;` becomes `&` | ClaudeApp.swift | 2 |
