@@ -1,12 +1,15 @@
 import Foundation
 
 /// Everything AgentSignal sends over the network is in this file, and a test fails if networking
-/// appears anywhere else. Each request is a read-only GET made the same way the agent's own app
-/// or CLI makes it, with the login that app already has:
+/// appears anywhere else. Each request is a read-only GET. The ones to Anthropic and Codex are made
+/// the same way the agent's own app or CLI makes them, with the login that app already has. The one
+/// to GitHub has no login:
 ///
 ///     GET https://api.anthropic.com/api/oauth/usage    Claude limits (what Claude Code's /usage asks)
 ///     GET https://api.anthropic.com/v1/code/sessions   Claude cloud sessions (what the Claude app's Code tab lists)
 ///     GET https://api.anthropic.com/v1/code/sessions/<id>   one Claude project thread, which that list leaves out
+///     GET https://api.github.com/repos/trojanuary/agent-signal/releases/latest   is there a newer AgentSignal?
+///                                                      (and that release's DMG, when you click the update badge)
 ///     codex app-server  (account/rateLimits/read)      Codex limits, asked through Codex's own
 ///                                                      app server, the way the Codex app asks
 ///     codex cloud list --json                          Codex cloud tasks, asked through Codex's own
@@ -15,10 +18,10 @@ import Foundation
 /// - The Claude Code login is read from the macOS keychain item "Claude Code-credentials" (or
 ///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
 ///   It is never refreshed or changed. If it has expired, we wait until Claude Code renews it.
-/// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes.
+/// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
 ///   "too many requests" answer each request waits an hour.
-/// - On/off switches: Settings → "Live Claude usage" and "Cloud sessions".
+/// - On/off switches: Settings → "Live Claude usage", "Cloud sessions" and "Check for updates".
 /// - Account risk: Anthropic's policy says a Pro/Max login shouldn't be used by other tools.
 ///   See docs/privacy.md ("Going online: exactly what it does").
 enum Online {
@@ -33,6 +36,47 @@ enum Online {
         case .codex: URL(string: "https://chatgpt.com/codex/tasks/\(session.id)")
         default: nil
         }
+    }
+
+    // MARK: Updates (see Updater.swift)
+
+    static let latestReleaseURL = URL(string: "https://api.github.com/repos/trojanuary/agent-signal/releases/latest")!
+
+    /// A published version of AgentSignal.
+    struct Release: Equatable, Sendable {
+        var version: String   // "0.3.0"
+        var dmg, page: URL
+    }
+
+    /// Requests to GitHub. They carry no login, so they may follow redirects, which its downloads need.
+    @MainActor static var gitHub = URLSession(configuration: .ephemeral)
+
+    /// Asks GitHub for the latest release (pre-releases don't count). Does nothing if it's too soon.
+    @MainActor
+    static func fetchLatestRelease(now: Bool = false, done: @escaping @MainActor (Release) -> Void) {
+        guard tooSoon("update", every: now ? 30 : 3600) == false else { return }
+        get(URLRequest(url: latestReleaseURL, timeoutInterval: 15), name: "update", on: gitHub) { json, _ in
+            if let release = parseRelease(json) { done(release) }
+        }
+    }
+
+    static func parseRelease(_ json: Any?) -> Release? {
+        guard let release = json as? [String: Any], let tag = release["tag_name"] as? String,
+              let page = (release["html_url"] as? String).flatMap(URL.init),
+              let assets = release["assets"] as? [[String: Any]],
+              let dmg = (assets.first { $0["name"] as? String == "AgentSignal.dmg" }?["browser_download_url"] as? String).flatMap(URL.init)
+        else { return nil }
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, dmg: dmg, page: page)
+    }
+
+    /// Downloads a release's DMG to a temporary file.
+    @MainActor
+    static func download(_ release: Release) async throws -> URL {
+        let (file, response) = try await gitHub.download(from: release.dmg)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let dmg = FileManager.default.temporaryDirectory.appendingPathComponent("AgentSignal-\(UUID().uuidString).dmg")
+        try FileManager.default.moveItem(at: file, to: dmg)
+        return dmg
     }
 
     // MARK: Claude limits
@@ -376,8 +420,8 @@ enum Online {
     @MainActor static var session = makeSession()
 
     /// Runs a GET and hands the JSON (nil unless the answer was 200) and the HTTP status to `done` on the main thread.
-    @MainActor private static func get(_ request: URLRequest, name: String, done: @escaping @MainActor (Any?, Int) -> Void) {
-        session.dataTask(with: request) { data, response, _ in
+    @MainActor private static func get(_ request: URLRequest, name: String, on other: URLSession? = nil, done: @escaping @MainActor (Any?, Int) -> Void) {
+        (other ?? session).dataTask(with: request) { data, response, _ in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let json = status == 200 ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) } : nil
             Task { @MainActor in

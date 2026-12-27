@@ -13,13 +13,17 @@ enum Demo {
     /// AGENTSIGNAL_DEMO_DETAIL=demo-6 opens that session's details beside the popover;
     /// AGENTSIGNAL_DEMO_DROP=docs-site draws the line a dragged project shows above that project;
     /// AGENTSIGNAL_DEMO_OLD=1 makes two sessions long-stopped, for the reminder with Show and Hide;
-    /// AGENTSIGNAL_DEMO_SNOOZE=1 snoozes the waiting session for an hour.
+    /// AGENTSIGNAL_DEMO_SNOOZE=1 snoozes the waiting session for an hour;
+    /// AGENTSIGNAL_DEMO_UPDATE=1 shows the "Update available" badge.
     @MainActor static func decorate(_ store: Store) {
         let env = ProcessInfo.processInfo.environment
         if env["AGENTSIGNAL_DEMO_UNREAD"] != nil { store.unread = ["demo-5", "demo-6"] }
         if env["AGENTSIGNAL_DEMO_BLOCKED"] != nil { store.notificationsBlocked = true }
         if env["AGENTSIGNAL_DEMO_SNOOZE"] != nil {
             for s in store.data.sessions where s.status == .needsYou { store.snooze(Store.snoozeKey(s), until: Date().addingTimeInterval(3600)) }
+        }
+        if env["AGENTSIGNAL_DEMO_UPDATE"] != nil {
+            Updater.shared.release = Online.Release(version: "1.0.0", dmg: Online.latestReleaseURL, page: Online.latestReleaseURL)
         }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
         store.demoDrop = env["AGENTSIGNAL_DEMO_DROP"].flatMap { name in store.data.projects.first { $0.name == name }?.id }

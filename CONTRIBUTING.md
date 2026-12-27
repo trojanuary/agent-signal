@@ -103,7 +103,9 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 You can also start it from the **Actions** tab → Release → **Run workflow**. A tag with a dash,
-such as `v0.3.0-beta`, is published as a pre-release. The workflow signs the app and DMG with the
+such as `v0.3.0-beta`, is published as a pre-release. Everyone running an older version sees the
+**Update available** badge within the hour (not for pre-releases). Keep the DMG's name, the bundle id and
+the Developer ID team the same, or installed copies can't update themselves. The workflow signs the app and DMG with the
 project's Developer ID and notarizes them, using the repository secrets listed at the top of
 `.github/workflows/release.yml`.
 

@@ -142,7 +142,7 @@ So on a new Mac, a project's threads appear only once one of them works in a fol
 | --- | --- |
 | **Reads** | Events from the agents' own hooks, and the session records the agents keep on your Mac (titles, folders, status). For the live Claude checks, your Claude Code login from the keychain, at the moment of each request. |
 | **Writes** | Only when you click **Install**: AgentSignal's entries in each agent's hooks file, after backing it up. **Remove** takes them out again. Its own data goes in `~/Library/Application Support/AgentSignal`. |
-| **Sends** | Five read-only checks: Claude limits and cloud sessions to Anthropic, and Codex limits and cloud tasks through Codex's own program. They're **on by default**, and each has a switch in Settings. Nothing goes anywhere else. |
+| **Sends** | Six read-only checks: Claude limits and cloud sessions to Anthropic, Codex limits and cloud tasks through Codex's own program, and GitHub for a newer AgentSignal. They're **on by default**, and each has a switch in Settings. Nothing goes anywhere else. |
 
 Details, including the account risk of the live Claude checks: [Privacy and safety](docs/privacy.md).
 
@@ -154,6 +154,10 @@ for an Apple silicon Mac (M1 or later) with **macOS 14 (Sonoma) or newer**. No G
 1. Open the downloaded **AgentSignal.dmg** and drag **AgentSignal** onto **Applications**.
 2. Open AgentSignal from Applications. It's signed with an Apple Developer ID and notarized by
    Apple, so it opens like any other app.
+
+**Updating:** when a new version is out, an **Update available** badge appears next to AgentSignal's name.
+Click it and the new version installs and reopens by itself. Version 0.2.0 and older don't have the
+badge, so download the new version once by hand.
 
 **Coming from Agent Deck?** AgentSignal is its new name. Quit Agent Deck, install AgentSignal and
 open it: it moves your data and settings over and points your agents' hooks at itself. Codex asks

@@ -77,6 +77,7 @@ struct PopoverView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text("AgentSignal").font(.system(size: 13, weight: .semibold))
+            UpdateBadge()
             Spacer()
             Menu {
                 Button("New session…") { open(tab: "newSession") }

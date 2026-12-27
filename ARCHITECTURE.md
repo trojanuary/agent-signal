@@ -14,7 +14,7 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 | **Build** | Swift Package Manager, one executable target and one test target |
 | **Dependencies** | None. Only Apple frameworks plus the system SQLite3 library |
 | **Storage** | One JSON file (`data.json`) and one append-only event log (`events.jsonl`) |
-| **Network** | Five optional, read-only checks, all in one file (`Online.swift`) |
+| **Network** | Six optional, read-only checks, all in one file (`Online.swift`) |
 | **Tests** | XCTest, run with `swift test`, no network or real accounts needed |
 | **CI/CD** | GitHub Actions on a macOS runner; tagged versions publish a DMG |
 
@@ -107,6 +107,7 @@ to one agent or one feature usually touches one or two files.
 | `HookInstaller.swift` | Adds and removes AgentSignal's hooks, the opencode plugin and the status lines, with backups |
 | `Actions.swift` | Open, Stop, Resume and New session: brings the right terminal tab or app to the front |
 | `Online.swift` | **Every network request** the app makes |
+| `Updater.swift` | The "Update available" badge, and swapping the app for the new release when it's clicked |
 | `ClaudeApp.swift` | Reads the Claude desktop app's local session records and project list (read-only) |
 | `CodexThreads.swift` | Reads the Codex app's chat list from its SQLite database (read-only) |
 | `OpenCode.swift` | Reads opencode's sessions from its SQLite database (read-only) |
@@ -199,6 +200,11 @@ There are two kinds of tests (details in [TESTS.md](TESTS.md)):
 - **Release** (`.github/workflows/release.yml`): pushing a `v*` tag builds, signs and notarizes
   the app and DMG and publishes the DMG on the Releases page. The version comes only from the
   tag. The certificate and notary key come from repository secrets, listed at the top of the file.
+- **Updates** (`Updater.swift`): the app asks GitHub for the latest release, so publishing one is all
+  it takes. A click on the badge downloads `AgentSignal.dmg` and checks the app inside against the
+  running app's own designated requirement (bundle id plus Developer ID team), so a release signed
+  by anyone else is refused. The two apps are swapped in one step (`renamex_np`), because the
+  agents' hooks run that path at any moment. Pre-releases aren't offered.
 - `scripts/check-leaks.sh` scans for secrets and personal data before every push and in CI.
 
 ## Extending it

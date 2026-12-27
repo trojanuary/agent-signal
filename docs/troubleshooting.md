@@ -16,6 +16,7 @@
 | Open doesn't go to the right Terminal tab | Allow AgentSignal in **System Settings → Privacy & Security → Automation**. |
 | You moved the app | The hooks point to the old place. Open the app from its new place, then in Settings click **Remove** and **Install** for each agent. |
 | "AgentSignal is running from a temporary place" | macOS runs a downloaded app from a temporary copy until you move it in Finder, and hooks pointing there would break when AgentSignal quits. Quit it, drag **AgentSignal** into **Applications**, and open it from there. If it's already there, drag it to the Desktop and back. |
+| The badge says "Download update" | The update couldn't install itself; hover over the badge for the reason. Most often your account can't change apps in **Applications**, or AgentSignal runs from somewhere else. Click the badge, download the DMG and drag AgentSignal to Applications. |
 | You want to start over | Quit AgentSignal and delete `~/Library/Application Support/AgentSignal/data.json`. |
 
 ## Uninstall

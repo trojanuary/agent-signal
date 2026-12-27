@@ -4,7 +4,7 @@
 
 ## Going online: exactly what it does
 
-Everything above is local. These five checks are the **only** ones that reach a server. All of
+Everything above is local. These six checks are the **only** ones that reach a server. All of
 them are on by default, and each one has a switch in **Settings**. None of them runs, and no
 login is read, until you click **Start** in the setup window, so the choices you make there count
 from the first request:
@@ -16,6 +16,7 @@ from the first request:
 | Claude project threads | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions/<id>` for each of your 30 newest project threads that is still going (the list above leaves them out). The ids come from the Claude app's own file on your Mac |
 | Codex limits | **Live Codex usage** | every 10 min | Starts Codex's own `codex app-server` and asks for the rate limits, the way the Codex app does |
 | Codex cloud tasks | **Cloud sessions** | every 2 min | Runs Codex's own `codex cloud list --json` for each Codex login folder |
+| Updates | **Check for updates** | every hour | `GET https://api.github.com/repos/trojanuary/agent-signal/releases/latest`, with no login and nothing about you. Clicking **Update available** then downloads that release's DMG from GitHub |
 
 - **Read-only.** Only reads. Nothing is ever created, changed or deleted.
 - **Gentle.** ↻ can ask sooner, but never more than once every 30 seconds. After a "too many
@@ -42,13 +43,13 @@ from the first request:
 > accounts were banned by mistake in January 2026 and later restored. CodexBar, a popular menu bar
 > app, makes the same usage request every 5 minutes by default; its maintainer has had one
 > suspension report and judged it unrelated. **If you'd rather not take any risk, turn off
-> "Live Claude usage" and "Cloud sessions" in Settings.** AgentSignal then works fully offline,
-> using the numbers Claude Code saves locally.
+> "Live Claude usage" and "Cloud sessions" in Settings.** AgentSignal then never uses your Claude
+> login, and shows the numbers Claude Code saves locally.
 
 ## Privacy and permissions
 
 - **No AgentSignal server, no account, no analytics.** Nothing about you is sent anywhere except
-  the five checks above, which go only to Anthropic and to Codex's own program.
+  the six checks above, which go only to Anthropic, to Codex's own program and to GitHub.
 - **Logins:**
   - **Claude:** the login token is read only by `Online.swift`, only to make the checks above.
   - **Codex:** AgentSignal reads the email and plan name from each Codex login folder's
@@ -87,6 +88,10 @@ file is backed up once as `<file>.agentsignal-backup`.
 Your own hooks and settings in those files are left alone. AgentSignal recognises its own entries
 by their exact command (the path to `AgentSignal` followed by `hook <agent>` or `statusline`). If a
 settings file isn't valid JSON, Install stops and leaves it as it is instead of overwriting it.
+
+**Updates** replace the AgentSignal app itself, only when you click **Update available**. The new copy
+must be signed by the same Apple developer as the one you have, or it isn't installed. Your data and
+settings stay as they are.
 
 ## Antigravity safety
 

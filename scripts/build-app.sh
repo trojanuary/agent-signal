@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds AgentSignal.app into ./build. Pass --install to also copy it to /Applications and open it.
 # Set DEVELOPER_ID to sign it for release (see below); without it, it needs no Apple account.
+# Release sets VERSION. Without it the version is 0.0.0, which never offers updates (Updater.swift).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>AgentSignal</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>${VERSION:-0.1.0}</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION:-0.0.0}</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>

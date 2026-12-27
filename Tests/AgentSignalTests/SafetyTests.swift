@@ -45,6 +45,7 @@ final class SafetyTests: AgentSignalTestCase {
             .map { String(text[Range($0.range(at: 1), in: text)!]) }
         XCTAssertEqual(Set(found), ["https://api.anthropic.com/api/oauth/usage", "https://api.anthropic.com/v1/code/sessions?limit=50",
                                     "https://api.anthropic.com/v1/code/sessions/",
+                                    "https://api.github.com/repos/trojanuary/agent-signal/releases/latest",
                                     "https://claude.ai/code/\\(session.id)", "https://chatgpt.com/codex/tasks/\\(session.id)"],
                        "the last two are web pages opened in your browser, not requests")
         XCTAssertFalse(text.contains("auth.json"), "Codex's login is never read; its own CLI asks for cloud tasks")
@@ -104,6 +105,8 @@ final class SafetyTests: AgentSignalTestCase {
             let body = store.components(separatedBy: "func \(function)(")[1].components(separatedBy: "\n    }\n")[0]
             XCTAssertTrue(body.contains("guard Store.setupDone"), "\(function) waits for the setup window")
         }
+        let updater = sources["Updater.swift"] ?? ""
+        XCTAssertTrue(updater.components(separatedBy: "func check(")[1].components(separatedBy: "\n    }\n")[0].contains("guard Store.setupDone"))
         let launch = store.components(separatedBy: "init(live: Bool = true) {")[1].components(separatedBy: "\n    }\n")[0]
         XCTAssertTrue(launch.contains("if Store.setupDone { askForNotifications() }"), "macOS isn't asked about pop-ups at first launch")
     }

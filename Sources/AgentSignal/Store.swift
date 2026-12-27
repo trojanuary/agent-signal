@@ -57,6 +57,7 @@ final class Store {
         fetchLiveClaudeUsage()
         fetchLiveCodexUsage()
         fetchCloudSessions()
+        Updater.shared.check()
         notificationsEnabled = true
         remindAboutStopped()
         if Store.setupDone { askForNotifications() }   // the setup window asks with its own button
@@ -520,7 +521,7 @@ final class Store {
         if tick % 60 == 5 { settleOldClaudeAppCards() }
         if tick % 60 == 0 { syncClaudeProjects(); checkLimitAlerts() }
         if tick % 10 == 0 { expireSnoozes(); forgetHiddenAlerts() }
-        if tick % 60 == 0 { refreshCodexUsage(); refreshCodexSessions(); readClaudeCachedUsage(); fetchLiveClaudeUsage(); fetchLiveCodexUsage(); fetchCloudSessions() }
+        if tick % 60 == 0 { refreshCodexUsage(); refreshCodexSessions(); readClaudeCachedUsage(); fetchLiveClaudeUsage(); fetchLiveCodexUsage(); fetchCloudSessions(); Updater.shared.check() }
     }
 
     /// A session whose agent process is gone is Stopped. Nothing is ever changed just because
