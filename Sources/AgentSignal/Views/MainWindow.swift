@@ -412,8 +412,8 @@ struct MainWindow: View {
 }
 
 /// Project name above its sessions. The remove button only shows on hover, so it isn't hit by accident.
-/// The header above each project's rows: folder icon, name, session count, and a small count per status
-/// right beside them (the right edge can be off-screen in a wide table),
+/// The header above each project's rows: folder icon, name, and a small count per status
+/// right beside it (the right edge can be off-screen in a wide table),
 /// so each group reads as its own block.
 struct ProjectHeader: View {
     let project: Project?
@@ -429,10 +429,6 @@ struct ProjectHeader: View {
             Text(project?.name ?? "Unsorted").capsLabel(size: 11, color: Theme.text)
                 .onTapGesture(count: 2) { if let project { onRename(project) } }
                 .help("Double-click to rename")
-            Text("\(sessions.count)").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 6).padding(.vertical, 1)
-                .background(Theme.secondaryText.opacity(0.15), in: Capsule())
             ForEach([SessionStatus.needsYou, .working, .finished, .stopped, .untracked], id: \.self) { status in
                 let n = sessions.filter { $0.status == status || (status == .working && $0.status == .starting) }.count
                 if n > 0 {

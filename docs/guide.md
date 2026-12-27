@@ -245,7 +245,7 @@ Open it with the **⤢** expand button in the popover, or ⌘O. It shows everyth
 - **Renaming:** double-click a project's name (or hover it and click ✎), or right-click a session
   → **Rename…**. The new name is AgentSignal's own; the agent itself isn't changed, and its title
   won't replace yours later.
-- **Table:** sessions grouped by project, A to Z. Inside a project the rows start with the newest activity on top; click a column's title to sort by it, and again to turn the order round. Each group's header shows the project, its number of sessions and a count per status. Hover an account to see its email. Drag a column edge to resize it. Double-click a row to
+- **Table:** sessions grouped by project, A to Z. Inside a project the rows start with the newest activity on top; click a column's title to sort by it, and again to turn the order round. Each group's header shows the project and a count per status. Hover an account to see its email. Drag a column edge to resize it. Double-click a row to
   open the session; right-click for more, such as *Move to project*.
 - **Usage by account** along the bottom, with **Refresh**. Click its title to fold the cards away; folded, it
   shows the fullest limit (for example "highest: Claude · Personal 92% weekly fable").
