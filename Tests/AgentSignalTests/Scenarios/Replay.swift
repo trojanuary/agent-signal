@@ -13,7 +13,7 @@ import XCTest
 class ReplayTestCase: AgentSignalTestCase {
     var store: Store!
     private static let settings = ["hiddenAttention", "limitAlertsSent", "snoozed", "stoppedReminder", "hidEmptyClaudeSessions",
-                                   "limitAlerts", "removedSessions", "knownClaudeProjectSessions", "setupDone"]
+                                   "limitAlerts", "removedSessions", "knownClaudeProjectSessions", "setupDone", "connectedAgents"]
 
     override func setUp() {
         super.setUp()
