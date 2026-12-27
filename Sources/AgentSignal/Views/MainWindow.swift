@@ -271,7 +271,7 @@ struct MainWindow: View {
                 Section {
                     ForEach(group.sessions) { TableRow($0) }
                 } header: {
-                    ProjectHeader(project: group.project, sessions: group.sessions,
+                    ProjectHeader(project: group.project,
                                   onRename: { startRenaming(.project($0)) },
                                   onHide: { store.setHidden($0, true) }, onRemove: { removing = .project($0) })
                 }
@@ -412,12 +412,9 @@ struct MainWindow: View {
 }
 
 /// Project name above its sessions. The remove button only shows on hover, so it isn't hit by accident.
-/// The header above each project's rows: folder icon, name, session count, and a small count per status
-/// right beside them (the right edge can be off-screen in a wide table),
-/// so each group reads as its own block.
+/// The header above each project's rows: folder icon and name, so each group reads as its own block.
 struct ProjectHeader: View {
     let project: Project?
-    let sessions: [Session]
     let onRename: (Project) -> Void
     let onHide: (Project) -> Void
     let onRemove: (Project) -> Void
@@ -429,21 +426,6 @@ struct ProjectHeader: View {
             Text(project?.name ?? "Unsorted").capsLabel(size: 11, color: Theme.text)
                 .onTapGesture(count: 2) { if let project { onRename(project) } }
                 .help("Double-click to rename")
-            Text("\(sessions.count)").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 6).padding(.vertical, 1)
-                .background(Theme.secondaryText.opacity(0.15), in: Capsule())
-            ForEach([SessionStatus.needsYou, .working, .finished, .stopped, .untracked], id: \.self) { status in
-                let n = sessions.filter { $0.status == status || (status == .working && $0.status == .starting) }.count
-                if n > 0 {
-                    Label("\(n)", systemImage: Theme.symbol(for: status))
-                        .font(.system(size: 10.5, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(Theme.color(for: status))
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(Theme.color(for: status).opacity(0.16), in: Capsule())
-                        .help("\(n) \(status.label.lowercased())")
-                }
-            }
             if hovering, let project {
                 Button { onRename(project) } label: { Image(systemName: "pencil") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Rename project")
