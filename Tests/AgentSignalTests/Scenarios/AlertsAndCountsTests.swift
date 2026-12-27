@@ -109,7 +109,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Snooze a limit alert; the next reading puts the reset a few seconds later, past the hour: still snoozed.
     func test_snoozedLimitAlertStaysSnoozedWhenTheResetTimeWobbles() {
-        XCTExpectFailure("Known issue 33: The same limit alerts again, or loses its snooze, when its reset time moves a little")
         let hour = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.up) * 3600 + 86400)
         limit(91, resets: hour - 0.5); tick()
         XCTAssertEqual(store.menuBarCount(), 1)
@@ -123,7 +122,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // The same limit window read three minutes apart from two sources pops up once.
     func test_limitPopupIsSentOnceWhenTwoSourcesDisagreeByMinutes() {
-        XCTExpectFailure("Known issue 33: The same limit alerts again, or loses its snooze, when its reset time moves a little")
         UserDefaults.standard.removeObject(forKey: "limitAlertsSent")
         let reset = Date() + 2 * 86400
         limit(88, resets: reset); tick()
@@ -148,7 +146,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Two sessions passed two days, one pop-up. Hiding the newer card doesn't pop up again for the older one.
     func test_hidingAStoppedCardDoesNotRepeatTheReminder() {
-        XCTExpectFailure("Known issue 35: The stopped-sessions reminder repeats or loses its snooze when one card goes")
         ended("api", minutesAgo: 5 * day); ended("web", minutesAgo: 3 * day); tick()
         store.remindAboutStopped()
         let sent = UserDefaults.standard.integer(forKey: "stoppedReminder")
@@ -161,7 +158,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Snooze the stopped line until tomorrow, then clear one of those cards: it stays snoozed.
     func test_snoozedStoppedLineStaysSnoozedWhenOneCardIsHidden() {
-        XCTExpectFailure("Known issue 35: The stopped-sessions reminder repeats or loses its snooze when one card goes")
         ended("api", minutesAgo: 5 * day); ended("web", minutesAgo: 3 * day); tick()
         store.snooze(Store.snoozeKey(store.attention[0]), until: Date() + 20 * 3600)
         XCTAssertEqual(store.menuBarCount(), 0)

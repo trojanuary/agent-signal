@@ -141,7 +141,8 @@ struct SettingsView: View {
     }
 
     private func hookRow(_ agent: AgentKind, detail: String) -> some View {
-        let installed = HookInstaller.isInstalled(agent)
+        // A Codex login that appeared later needs Install once more.
+        let installed = HookInstaller.isInstalled(agent) && (agent != .codex || HookInstaller.codexHomesNotConnected.isEmpty)
         let untrusted = agent == .codex && installed && !HookInstaller.codexHomesAwaitingApproval.isEmpty
         return HStack(alignment: .top, spacing: 10) {
             AgentIcon(agent: agent, size: 22)

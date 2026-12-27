@@ -109,7 +109,6 @@ final class PutAwayTests: ReplayTestCase {
 
     // Hide a waiting cloud card, answer it in the browser: the turn goes on and ends.
     func test_cloudCardHiddenOnAQuestionStaysHiddenOnceYouAnswerIt() {
-        XCTExpectFailure("Known issue 47: A waiting card you hid returns as soon as you answer it")
         sync(cloud("c1", .working)); sync(cloud("c1", .needsYou))
         expect("c1: needsYou")
         store.setHidden(card("c1")!, true); expect()

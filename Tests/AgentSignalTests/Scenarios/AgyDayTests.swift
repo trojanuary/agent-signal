@@ -178,7 +178,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // A chat starts before its folder is set; the next request names the workspace. It moves to that project.
     func test_agyThatGetsAWorkspaceLaterLeavesUnsorted() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         agy("PreInvocation", in: []); agy("Stop", in: []); tick()
         XCTAssertEqual(project(of: "g1"), "Unsorted")
         agy("PreInvocation", in: ["/work/site"]); tick()
@@ -224,7 +223,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // The same window is reported with a reset time one minute later: that is not a second alert.
     func test_agyResetTimeMovingAMinuteDoesNotAlertAgain() {
-        XCTExpectFailure("Known issue 33: The same limit alerts again, or loses its snooze, when its reset time moves a little")
         let reset = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded() * 60 + 3600)
         quota([("gemini-5h", 0.1, reset)]); tick()
         XCTAssertEqual(alertsSent.filter { $0.hasPrefix("full ") }.count, 1)
@@ -234,7 +232,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // AgentSignal was closed; agy reported its quota three hours ago. The card says that age, not "just now".
     func test_agyQuotaReadWhileTheAppWasClosedKeepsItsTime() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         store.save()
         quota([("gemini-weekly", 0.5, Date() + 50 * 3600)], minutesAgo: 180)
         restart()
@@ -244,7 +241,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // Your plan changes and agy marks both Gemini buckets disabled: the old 95% and its alert go.
     func test_agyDisabledBucketsDoNotKeepOldNumbers() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         let week = Date() + 50 * 3600
         quota([("gemini-5h", 0.05, Date() + 3600), ("gemini-weekly", 0.05, week)]); tick()
         XCTAssertEqual(bars, ["5-hour 95", "Weekly 95"])
@@ -255,7 +251,6 @@ final class AgyDayTests: ReplayTestCase {
 
     // Two agy terminals: the idle one repeats what it heard earlier. The bar must not go back down.
     func test_idleAgyTerminalDoesNotLowerTheQuota() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         let reset = Date() + 3600
         quota([("gemini-5h", 0.7, reset)]); tick()
         quota([("gemini-5h", 0.1, reset)]); tick()

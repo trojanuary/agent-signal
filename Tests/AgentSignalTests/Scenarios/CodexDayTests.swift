@@ -117,7 +117,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // Codex answers you while a helper it started is still busy. The helper ends without a Stop of its own.
     func test_aHelpersLastCommandDoesNotLeaveAFinishedChatWorking() {
-        XCTExpectFailure("Known issue 59: Events that arrive out of order leave a finished card Working")
         codex("UserPromptSubmit", ask: "Start a helper and tell me"); tick()
         codex("PreToolUse", more: ["agent_id": "helper-1"]); tick()
         codex("Stop"); tick()
@@ -184,7 +183,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // A chat you started in your home folder gets Codex's name for it, like any other chat.
     func test_chatInTheHomeFolderGetsItsTitle() {
-        XCTExpectFailure("Known issue 43: Renaming or moving a chat in the Codex app doesn't reach its card")
         app("SessionStart", "c", folder: Paths.home); app("UserPromptSubmit", "c", folder: Paths.home); tick()
         expect("Home folder: working")
         codexChat("c", title: "Clean my downloads"); tick()
@@ -196,7 +194,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // Codex first calls a chat by your request, then you give it a name in the Codex app.
     func test_renamingAChatInCodexRenamesItsCard() {
-        XCTExpectFailure("Known issue 43: Renaming or moving a chat in the Codex app doesn't reach its card")
         app("UserPromptSubmit", "c"); codexChat("c", title: "can you look at the login thing"); tick()
         expect("can you look at the login thing: working")
         sql(work + "/state_5.sqlite", "UPDATE threads SET name = 'Login fix' WHERE id = 'c'"); tick()
@@ -208,7 +205,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // You name a card after its folder on purpose. The agent's next event must not put its own title back.
     func test_aCardYouNamedAfterItsFolderKeepsThatName() {
-        XCTExpectFailure("Known issue 62: A name you type is overwritten by the agent's next event")
         app("UserPromptSubmit", "c"); codexChat("c", title: "Fix the login"); tick()
         expect("Fix the login: working")
         var mine = card("c")!; mine.title = "app"; store.update(mine); tick()
@@ -221,7 +217,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // A loose chat goes under "Codex chats". Later you give it a project in the Codex app.
     func test_looseChatFollowsWhenCodexPutsItInAProject() {
-        XCTExpectFailure("Known issue 43: Renaming or moving a chat in the Codex app doesn't reach its card")
         let folder = Paths.home + "/Documents/Codex/2026-12-20/plan-the-trip"
         app("UserPromptSubmit", "c", folder: folder); codexChat("c", title: "Plan the trip"); tick()
         expect("Plan the trip: working"); XCTAssertEqual(project(of: "c"), "Codex chats")
@@ -234,7 +229,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // A chat moves from one Codex project to another in the Codex app. You never touched its card here.
     func test_chatMovedBetweenCodexProjectsMovesHereToo() {
-        XCTExpectFailure("Known issue 43: Renaming or moving a chat in the Codex app doesn't reach its card")
         app("UserPromptSubmit", "c"); codexChat("c", title: "Fix the login", project: "Website"); tick()
         XCTAssertEqual(project(of: "c"), "Website")
         app("Stop", "c"); tick()
@@ -246,7 +240,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // Claude and Codex work in one folder. You drag the Codex chat to the folder's own project.
     func test_aChatYouMovedToTheFoldersProjectStaysThere() {
-        XCTExpectFailure("Known issue 42: A card you moved to another project jumps back")
         claude("UserPromptSubmit", ask: "Hi"); claude("Stop"); tick()
         XCTAssertEqual(project(of: "s1"), "app")
         codexChat("c", title: "Fix the login", project: "Website"); app("UserPromptSubmit", "c"); tick()
@@ -279,7 +272,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // You delete a finished chat in the Codex app, then quit it. Later you look for the card and click Show again.
     func test_deletedChatGoesButACardYouBringBackStays() {
-        XCTExpectFailure("Known issue 60: Codex chats disappear when Codex's list can't be read, or when you show a deleted one")
         let codexApp = process()
         app("UserPromptSubmit", "c", pid: codexApp.processIdentifier); codexChat("c", title: "Old idea"); codexChat("d", title: "Other"); tick()
         app("Stop", "c", pid: codexApp.processIdentifier); tick()
@@ -297,7 +289,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // Codex updates itself and starts a new list of chats that this version can't read. Nothing was deleted.
     func test_anUnreadableCodexListDoesNotHideYourStoppedChats() {
-        XCTExpectFailure("Known issue 60: Codex chats disappear when Codex's list can't be read, or when you show a deleted one")
         app("UserPromptSubmit", "c"); codexChat("c", title: "Fix the login"); tick()
         app("Stop", "c"); app("SessionEnd", "c"); tick()
         expect("Fix the login: stopped")
@@ -367,7 +358,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // The same login is used in ~/.codex and ~/.codex-work. A chat in the second one gets its title a bit later.
     func test_chatInASecondCodexFolderGetsItsTitleAndStaysOnTheList() {
-        XCTExpectFailure("Known issue 40: Chats from a second Codex folder lose their title, their card or Resume")
         for home in [".codex", ".codex-work"] { codexLogin("me@example.com", plan: "pro", home: home) }
         codexChat("other", title: "Something else")
         codexLog("a", plan: "pro", used: 10); tick()

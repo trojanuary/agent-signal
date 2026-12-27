@@ -24,7 +24,6 @@ final class LiveAppTests: ReplayTestCase {
 
     // In a card's details you clear the name to type a new one. The agent runs a tool, then you type on.
     func test_anEventDoesNotRefillANameYouAreTyping() {
-        XCTExpectFailure("Known issue 62: A name you type is overwritten by the agent's next event")
         claude("UserPromptSubmit", ask: "Write the guide", pid: getpid()); tick()
         var typed = card("s1")!
         typed.title = ""                           // the details save every keystroke
@@ -128,7 +127,6 @@ final class LiveAppTests: ReplayTestCase {
 
     // Codex reported a session but no limits yet. You quit AgentSignal and open it again.
     func test_aCodexAccountWithoutLimitsIsStillThereAfterARestart() {
-        XCTExpectFailure("Known issue 37: Codex accounts without a plan, or added by hand, disappear at every restart")
         codexLogin("you@example.com", plan: "plus")
         codex("UserPromptSubmit", ask: "Add refunds", pid: getpid()); tick()
         XCTAssertEqual(store.usageAccounts.filter { $0.agent == .codex }.map(\.email), ["you@example.com"])
@@ -139,7 +137,6 @@ final class LiveAppTests: ReplayTestCase {
 
     // You add a second Codex login by hand and name it. It has to be there tomorrow.
     func test_aCodexAccountYouAddedIsStillThereAfterARestart() {
-        XCTExpectFailure("Known issue 37: Codex accounts without a plan, or added by hand, disappear at every restart")
         store.update(Account(agent: .codex, label: "Client work", configDir: Paths.home + "/.codex-client"))
         tick()
         XCTAssertEqual(store.usageAccounts.map(\.label), ["Client work"])

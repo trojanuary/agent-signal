@@ -72,7 +72,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // Monorepo: first you work in two packages, later at the root. It is one repo, so one project.
     func test_monorepoPackagesSeenBeforeTheRootAreOneProject() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         let repo = code + "/mono"
         gitRepo(repo, remote: "acme/mono")
         realClaude("UserPromptSubmit", "a", folder: repo + "/packages/web")
@@ -109,7 +108,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // A worktree next to the repo, and the agent is started in a folder inside it: still the repo's project.
     func test_subfolderOfAWorktreeOutsideTheRepoJoinsIt() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         let repo = code + "/app", tree = code + "/app-feature"
         gitRepo(repo, remote: "acme/app"); worktree(tree, of: repo)
         realClaude("UserPromptSubmit", "a", folder: repo)
@@ -119,7 +117,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // git with worktree.useRelativePaths writes "gitdir: ../app/.git/worktrees/…": same repo, same project.
     func test_worktreeWithARelativePointerJoinsItsRepo() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         let repo = code + "/app", tree = code + "/app-fix"
         gitRepo(repo, remote: "acme/app"); worktree(tree, of: repo, pointer: "../app/.git/worktrees/app-fix")
         realClaude("UserPromptSubmit", "a", folder: repo)
@@ -154,7 +151,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // opencode sees your clone of alice/app first, Claude later. A cloud session of bob/app is another repo.
     func test_forkInTheCloudStaysApartFromAProjectFirstSeenByOpencode() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         gitRepo(code + "/app", remote: "alice/app")
         opencode([(id: "o1", folder: code + "/app", busy: true, minutesAgo: 0)]); tick()
         realClaude("UserPromptSubmit", "a", folder: code + "/app")
@@ -225,7 +221,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // The app already made "app" for your folder. You make your own project for it: new sessions go there.
     func test_projectYouMakeForAFolderGetsItsSessions() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         claude("UserPromptSubmit", folder: "/work/app", ask: "x"); claude("Stop", folder: "/work/app"); tick()
         store.newProject(named: "Thesis", folder: "/work/app")
         restart()
@@ -235,7 +230,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You type the folder into New Project with a slash at the end, as the shell completes it.
     func test_folderTypedWithASlashAtTheEndStillMatches() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         store.newProject(named: "Thesis", folder: "/work/app/")
         claude("UserPromptSubmit", folder: "/work/app", ask: "x"); tick()
         XCTAssertEqual(project(of: "s1"), "Thesis")
@@ -245,7 +239,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // You move a card into "Home folder" to keep scratch things together: it is still there after a restart.
     func test_cardMovedIntoHomeFolderStaysThereAfterRestart() {
-        XCTExpectFailure("Known issue 42: A card you moved to another project jumps back")
         claude("UserPromptSubmit", "h", folder: Paths.home, ask: "x"); tick()
         claude("UserPromptSubmit", "n", folder: Paths.home + "/notes", ask: "y"); tick()
         var c = card("n")!; c.projectID = named("Home folder").id; store.update(c)
@@ -255,7 +248,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // A Codex chat that belongs to the Codex project "Website": you move its card, and it stays moved.
     func test_codexCardYouMovedStaysMoved() {
-        XCTExpectFailure("Known issue 42: A card you moved to another project jumps back")
         codexLogin("me@example.com", plan: "pro")
         codexChat("x1", title: "Header", project: "Website")
         claude("UserPromptSubmit", folder: "/work/app", ask: "x"); tick()
@@ -270,7 +262,6 @@ final class ProjectLifeTests: ReplayTestCase {
 
     // Folderless sessions share "Unsorted". You rename it; the next one joins the renamed project.
     func test_renamedUnsortedStillTakesSessionsWithoutAFolder() {
-        XCTExpectFailure("Known issue 44: Some folders get the wrong project: packages, worktrees, a typed slash, a renamed Unsorted")
         store.syncCloud([cloud("c1", .working, repo: "")], agent: .claude, home: "/c")
         var p = named("Unsorted"); p.name = "Loose"; store.update(p)
         restart()

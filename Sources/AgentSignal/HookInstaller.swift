@@ -108,12 +108,15 @@ enum HookInstaller {
             .sorted()
     }
 
+    /// Codex logins that appeared after you connected Codex: their chats aren't seen until you connect again.
+    static var codexHomesNotConnected: [String] { codexHomes.filter { !hasHook(codexHooks($0), agent: .codex) } }
+
     // MARK: Status
 
     static func isInstalled(_ agent: AgentKind) -> Bool {
         switch agent {
         case .claude: return hasHook(claudeSettings, agent: .claude)
-        case .codex: return !codexHomes.isEmpty && codexHomes.allSatisfy { hasHook(codexHooks($0), agent: .codex) }
+        case .codex: return codexHomes.contains { hasHook(codexHooks($0), agent: .codex) }
         case .agy: return (try? readJSON(agyHooks))?["agentsignal"] != nil && ownsStatusLine(agyCLISettings, suffix: "statusline agy")
         case .opencode: return ownsPlugin
         }
@@ -387,10 +390,11 @@ enum HookInstaller {
     static func installStatusline() throws {
         try requireLastingPlace()
         var json = try readJSON(claudeSettings)
-        // Keep the user's own status line running through ours.
-        if let old = (json["statusLine"] as? [String: Any])?["command"] as? String, !ours(old, suffix: "statusline") {
+        // Keep the user's own status line running through ours. With none (anymore), forget the one from last time.
+        let old = (json["statusLine"] as? [String: Any])?["command"] as? String
+        if let old, !ours(old, suffix: "statusline") {
             try old.write(to: Paths.statuslinePassthrough, atomically: true, encoding: .utf8)
-        }
+        } else if old == nil { try? FileManager.default.removeItem(at: Paths.statuslinePassthrough) }
         var line = json["statusLine"] as? [String: Any] ?? [:]
         line["type"] = "command"
         line["command"] = "\(quote(executable)) statusline"
@@ -405,9 +409,10 @@ enum HookInstaller {
     static func installAgyStatusline() throws {
         var json = try readJSON(agyCLISettings)
         var line = json["statusLine"] as? [String: Any] ?? ["stack_with_default": true]
-        if let old = line["command"] as? String, !ours(old, suffix: "statusline agy") {
+        let old = line["command"] as? String
+        if let old, !ours(old, suffix: "statusline agy") {
             try old.write(to: Paths.agyStatuslinePassthrough, atomically: true, encoding: .utf8)
-        }
+        } else if old == nil { try? FileManager.default.removeItem(at: Paths.agyStatuslinePassthrough) }
         line["type"] = "command"
         line["command"] = "\(quote(executable)) statusline agy"
         json["statusLine"] = line
@@ -526,6 +531,7 @@ enum HookInstaller {
     private static func readJSON(_ path: String) throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: path) else { return [:] }
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        if data.isEmpty { return [:] }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -547,6 +553,7 @@ enum HookInstaller {
         if fm.fileExists(atPath: path), !fm.fileExists(atPath: backup) { try fm.copyItem(atPath: path, toPath: backup) }
         try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+        // The file can be a link into your dotfiles: write there, so it stays a link.
+        try data.write(to: URL(fileURLWithPath: path).resolvingSymlinksInPath(), options: .atomic)
     }
 }

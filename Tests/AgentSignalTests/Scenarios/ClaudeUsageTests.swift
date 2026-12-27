@@ -219,7 +219,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // AgentSignal was closed: a status line from 5 hours ago waits in the queue, the saved copy is 1 hour old.
     func test_aStatusLineQueuedWhileClosedIsNotTreatedAsNew() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         let week = inHours(50)
         statusLine(week: (20, week)); tick()
         letTimePass(hours: 6)
@@ -245,7 +244,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // You upgrade your plan: the live answer drops to 30%, then a terminal that sat idle redraws its old 91%.
     func test_anIdleTerminalDoesNotUndoALowerLiveAnswer() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         login()
         let week = inHours(50)
         statusLine(week: (91, week)); tick()
@@ -259,7 +257,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // Limits are reset early: live says 5-hour is unused. An idle terminal still holds 95% of the old window.
     func test_anEarlyResetIsNotUndoneByAnIdleTerminal() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         login()
         let five = inHours(3), week = inHours(50)
         statusLine(five: (95, five), week: (40, week)); tick()
@@ -271,7 +268,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // Live shows an unused 5-hour line (0%, no reset). A terminal idle since yesterday redraws its ended window.
     func test_anEndedWindowFromAnIdleTerminalDoesNotRemoveTheFiveHourLine() {
-        XCTExpectFailure("Known issue 34: Old limits from an idle terminal or a closed app replace newer ones")
         login()
         let week = inHours(50)
         statusLine(week: (40, week)); tick()

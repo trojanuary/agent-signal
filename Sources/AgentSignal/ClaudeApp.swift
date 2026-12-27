@@ -63,6 +63,10 @@ enum ClaudeApp {
         /// The app's own one-line note on where the session stands after its latest turn
         /// ("release out; no machine updates needed"). "" while a newer turn is running.
         var report = ""
+        /// Which turn that note is about. nil: no note.
+        var noteID: String?
+        /// When you archived it.
+        var archived: Date?
         var status: SessionStatus
         var created, lastActivity: Date
     }
@@ -73,6 +77,7 @@ enum ClaudeApp {
         let code = recordFiles(in: codeFolder, since: since).compactMap { url -> Found? in
             guard let r = decode(CodeRecord.self, url) else { return nil }
             var f = found(code: r, now: now)
+            if r.isArchived == true { f.archived = modified(url) }   // the record itself doesn't say when
             if f.projectThread, f.title.isEmpty, let cli = r.cliSessionId {
                 f.firstAsk = firstAsk(transcriptHead: transcriptHead(session: cli, folder: r.cwd ?? ""))
             }
@@ -102,7 +107,8 @@ enum ClaudeApp {
         return Found(id: r.cliSessionId ?? r.sessionId, title: isPlaceholder(r.title) ? "" : r.title!, folder: folder, recordID: r.sessionId,
                      sshHost: r.sshConfig.flatMap { $0.name ?? $0.sshHost }, cowork: false,
                      remoteControl: r.remoteControlSpawn != nil, projectThread: r.remoteControlSpawn?.projectThreadChild == true,
-                     report: summaryIsFresh ? (r.postTurnSummary?.status_detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : "", status: status,
+                     report: summaryIsFresh ? (r.postTurnSummary?.status_detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : "",
+                     noteID: summaryIsFresh ? "\(r.postTurnSummaryFor!) \(r.postTurnSummary?.status_detail ?? "")" : nil, status: status,
                      created: date(r.createdAt) ?? last, lastActivity: last)
     }
 
@@ -169,7 +175,7 @@ enum ClaudeApp {
 
     // MARK: A project thread's first request
 
-    /// The first 64 KB of a Claude Code transcript (~/.claude/projects/<folder>/<session>.jsonl).
+    /// The first 64 KB (to the end of a line) of a Claude Code transcript (~/.claude/projects/<folder>/<session>.jsonl).
     /// Only read for a Claude project thread the app hasn't titled, and only its first request is kept.
     static func transcriptHead(session: String, folder: String) -> [String] {
         let root = Paths.home + "/.claude/projects"
@@ -187,7 +193,12 @@ enum ClaudeApp {
     static func transcriptHead(path: String) -> [String] {
         guard let handle = FileHandle(forReadingAtPath: path) else { return [] }
         defer { try? handle.close() }
-        let text = String(decoding: handle.readData(ofLength: 65_536), as: UTF8.self)
+        var head = handle.readData(ofLength: 65_536)
+        // A first request with a pasted log can be longer than that: read its line to the end, up to 4 MB.
+        while head.last != 0x0A, head.count < 4_000_000, case let more = handle.readData(ofLength: 65_536), !more.isEmpty {
+            head += more.contains(0x0A) ? more[...more.firstIndex(of: 0x0A)!] : more
+        }
+        let text = String(decoding: head, as: UTF8.self)
         return text.split(separator: "\n").map(String.init)
     }
 
@@ -201,13 +212,20 @@ enum ClaudeApp {
         for (kind, key) in kinds {
             // Only at the start of a line: inside a message the same words are escaped.
             let marker = Data(("\n{\"type\":\"" + kind + "\"").utf8)
-            let start: Data.Index
-            if let found = data.range(of: marker, options: .backwards) { start = found.lowerBound + 1 }
-            else if data.starts(with: marker.dropFirst()) { start = data.startIndex }
-            else { continue }
-            let end = data[start...].firstIndex(of: 0x0A) ?? data.endIndex
-            if let json = try? JSONSerialization.jsonObject(with: data[start..<end]) as? [String: Any],
-               let title = (json[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
+            var end = data.endIndex
+            // The newest one can be cut off while the file is being written: then the one before it counts.
+            while end > data.startIndex {
+                let start: Data.Index
+                if let found = data.range(of: marker, options: .backwards, in: data.startIndex..<end) { start = found.lowerBound + 1 }
+                else if data.starts(with: marker.dropFirst()) { start = data.startIndex }
+                else { break }
+                let lineEnd = data[start...].firstIndex(of: 0x0A) ?? data.endIndex
+                if let json = try? JSONSerialization.jsonObject(with: data[start..<lineEnd]) as? [String: Any] {
+                    if let title = (json[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
+                    break
+                }
+                end = start
+            }
         }
         return nil
     }
@@ -392,7 +410,17 @@ enum ClaudeApp {
         return children(root).flatMap(children).flatMap(children)
             .filter { ($0 as NSString).lastPathComponent.hasPrefix("local_") && $0.hasSuffix(".json") }
             .map { URL(fileURLWithPath: $0) }
-            .filter { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) > since }
+            .filter { modified($0) > since }
+    }
+
+    /// The app's own ids (local_…) of the records changed in the last day, from their file names.
+    static func recentRecordIDs() -> Set<String> {
+        let since = Date().addingTimeInterval(-24 * 3600)
+        return Set((recordFiles(in: codeFolder, since: since) + recordFiles(in: coworkFolder, since: since)).map { $0.deletingPathExtension().lastPathComponent })
+    }
+
+    private static func modified(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
     }
 
     /// The last few lines of a log, reading only its last 64 KB.

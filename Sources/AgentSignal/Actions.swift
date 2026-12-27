@@ -91,6 +91,8 @@ enum Actions {
     }
 
     static func resume(_ session: Session, account: Account?) {
+        // The folder it was started with: its agent can't find it from another one.
+        let account = session.configDir.map { Account(agent: session.agent, configDir: $0) } ?? account
         switch session.agent {
         case .claude: runInTerminal("claude --resume \(shellQuote(session.id))", folder: session.folder, account: account)
         case .codex: runInTerminal("codex resume \(shellQuote(session.id))", folder: session.folder, account: account)

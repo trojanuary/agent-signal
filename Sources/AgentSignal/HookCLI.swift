@@ -38,7 +38,7 @@ enum Paths {
 enum HookCLI {
     static func run(_ args: [String]) -> Never {
         let input = FileHandle.standardInput.readDataToEndOfFile()
-        let payload = (try? JSONDecoder().decode([String: JSONValue].self, from: input)) ?? [:]
+        let payload = readPayload(input)
         let env = ProcessInfo.processInfo.environment
 
         if args.first == "statusline" {
@@ -67,9 +67,11 @@ enum HookCLI {
         }
         if ["PermissionRequest", "Notification", "StopFailure"].contains(eventName) {
             queued["tool_name"] = payload["tool_name"]
-            queued["tool_input"] = payload["tool_input"].map { .string($0.summary) }
-            queued["message"] = payload["message"]
-            if eventName == "StopFailure" { queued["last_assistant_message"] = payload["last_assistant_message"] }
+            // You see all of what you allow, unless it holds a whole file: then its start and its end.
+            func short(_ text: String) -> JSONValue { .string(text.count > 10_000 ? text.prefix(400) + " … " + text.suffix(400) : text) }
+            queued["tool_input"] = payload["tool_input"].map { short($0.summary) }
+            queued["message"] = payload["message"]?.string.map(short)
+            if eventName == "StopFailure" { queued["last_assistant_message"] = payload["last_assistant_message"]?.string.map(short) }
         }
         queued["tool_call"] = toolCall(payload).map { .string($0) }
         // Codex's desktop app lets its own reviewer answer most requests ("Approve for me"), but the
@@ -91,6 +93,7 @@ enum HookCLI {
            queued["approvals_reviewer"]?.string != "auto_review", !openQuestions.contains(payload["tool_name"]?.string ?? "") {
             let id = UUID().uuidString
             event.decisionID = id
+            event.helperPid = getpid()
             append(event)
             if let answer = waitForDecision(id: id, seconds: waitSeconds) {
                 print(permissionOutput(allow: answer))
@@ -102,6 +105,16 @@ enum HookCLI {
 
         append(event)
         exit(0)
+    }
+
+    /// Reads what the agent sent. Text that was cut off can end in half a character or half an emoji
+    /// ("\ud83d"), which the decoder refuses: those are taken out, and the rest is read.
+    private static func readPayload(_ input: Data) -> [String: JSONValue] {
+        if let payload = try? JSONDecoder().decode([String: JSONValue].self, from: input) { return payload }
+        let wholeOrOther = #"\\u[dD][89abAB]\w{2}\\u[dD][c-fC-F]\w{2}|\\(?!u[dD][89a-fA-F])[\s\S]"#
+        let text = String(decoding: input, as: UTF8.self)
+            .replacingOccurrences(of: "(" + wholeOrOther + #")|\\u[dD][89a-fA-F]\w{2}"#, with: "$1", options: .regularExpression)
+        return (try? JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))) ?? [:]
     }
 
     /// Claude's tools that ask you something Allow or Deny can't answer.

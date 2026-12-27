@@ -83,18 +83,19 @@ enum OpenCode {
         return top
     }
 
-    /// Sessions touched in the last `hours` hours.
-    static func recentSessions(hours: Double = 24) -> [Row] {
-        guard let db = open() else { return [] }
+    /// Sessions touched in the last `hours` hours. nil: the database can't be read right now.
+    static func recentSessions(hours: Double = 24) -> [Row]? {
+        guard let db = open() else { return nil }
         defer { sqlite3_close(db) }
 
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return [] }
+        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(statement) }
         sqlite3_bind_int64(statement, 1, Int64((Date().timeIntervalSince1970 - hours * 3600) * 1000))
 
         var rows: [Row] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        var result = sqlite3_step(statement)
+        while result == SQLITE_ROW {
             func text(_ i: Int32) -> String { sqlite3_column_text(statement, i).map { String(cString: $0) } ?? "" }
             func date(_ i: Int32) -> Date? {
                 sqlite3_column_type(statement, i) == SQLITE_NULL ? nil
@@ -103,8 +104,9 @@ enum OpenCode {
             rows.append(Row(id: text(0), directory: text(1), title: text(2),
                             updated: date(4), idle: date(5), created: date(3) ?? Date(),
                             archived: date(6) != nil))
+            result = sqlite3_step(statement)
         }
-        return rows
+        return result == SQLITE_DONE ? rows : nil
     }
 
     /// Busy if updated after it last went idle. Idle for over 2 hours counts as stopped.

@@ -37,7 +37,7 @@ final class OpenCodeTests: AgentSignalTestCase {
             ("child", "recent", now.addingTimeInterval(-60), nil),          // sub-agent: skipped
             ("old", nil, now.addingTimeInterval(-3 * 86400), nil),          // older than a day: skipped
         ])
-        XCTAssertEqual(OpenCode.recentSessions().map(\.id), ["recent"])
+        XCTAssertEqual(OpenCode.recentSessions()?.map(\.id), ["recent"])
     }
 
     func test_O04_busySessionShowsUpInAgentSignal() throws {
@@ -65,7 +65,7 @@ final class OpenCodeTests: AgentSignalTestCase {
     }
 
     func test_O05_noDatabaseMeansNoSessions() {
-        XCTAssertTrue(OpenCode.recentSessions().isEmpty)
+        XCTAssertTrue(OpenCode.recentSessions()?.isEmpty ?? true)
     }
 
     /// Writes a minimal opencode.db with the columns AgentSignal reads.

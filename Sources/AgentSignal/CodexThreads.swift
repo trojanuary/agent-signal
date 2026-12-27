@@ -17,28 +17,30 @@ enum CodexThreads {
         FROM threads t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?
         """
 
-    static func thread(id: String, home: String) -> Thread? {
-        guard let path = database(in: home) else { return nil }
+    /// Finds a chat. No chat in a list that could be read means it was deleted; Codex may also be
+    /// busy with its list, or keep it in a way this version doesn't know.
+    static func look(up id: String, home: String) -> (thread: Thread?, listIsReadable: Bool) {
+        guard let path = database(in: home) else { return (nil, false) }
         var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return (nil, false) }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 200)
 
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return (nil, false) }
         defer { sqlite3_finalize(statement) }
         sqlite3_bind_text(statement, 1, id, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+        let result = sqlite3_step(statement)
+        guard result == SQLITE_ROW else { return (nil, result == SQLITE_DONE) }
 
         func text(_ i: Int32) -> String? {
             sqlite3_column_text(statement, i).map { String(cString: $0) }.flatMap { $0.isEmpty ? nil : $0 }
         }
         let source = text(2) ?? ""
-        return Thread(title: text(1) ?? text(0) ?? "", project: text(3),
-                      isHelper: source.contains("subagent") || source.contains("guardian"))
+        let thread = Thread(title: text(1) ?? text(0) ?? "", project: text(3),
+                            isHelper: source.contains("subagent") || source.contains("guardian"))
+        return (thread, true)
     }
-
-    static func hasDatabase(in home: String) -> Bool { database(in: home) != nil }
 
     /// state_5.sqlite today; the number goes up when Codex changes its format.
     private static func database(in home: String) -> String? {

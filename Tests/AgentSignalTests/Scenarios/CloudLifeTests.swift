@@ -67,7 +67,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A long task runs. You start 20 more, so it no longer fits in the 20 that AgentSignal asks for.
     func test_codexTaskPushedOffTheFirstPageIsNotCalledStopped() {
-        XCTExpectFailure("Known issue 55: Codex cloud tasks: a failed one says Finished, and an older one that still runs says Stopped")
         store.syncCloud([cloud("long", .working, minutesAgo: 30)], agent: .codex, home: codexHome); tick()
         expect("long: working")
         let newer = (1...20).map { cloud("t\($0)", .working, minutesAgo: 1) }
@@ -80,7 +79,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread waits for you and you mark it finished. One refresh misses it, the next has it again, unchanged.
     func test_cardYouMarkedFinishedIsStillFinishedAfterOneListMissedIt() {
-        XCTExpectFailure("Known issue 54: Cloud cards you hid, removed or marked return without anything new")
         store.syncCloud([cloud("a", .working)], agent: .claude, home: claudeHome)
         store.syncCloud([cloud("a", .needsYou)], agent: .claude, home: claudeHome)
         store.setStatus(card("a")!, .finished)
@@ -119,7 +117,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A Codex cloud task runs, then ends on an error. The CLI's own word for that is "error".
     func test_failedCodexTaskIsNotCalledFinished() {
-        XCTExpectFailure("Known issue 55: Codex cloud tasks: a failed one says Finished, and an older one that still runs says Stopped")
         func list(_ status: String) {
             store.syncCloud(Online.parseCodexCloudTasks(["tasks": [["id": "task_1", "title": "Upgrade", "status": status, "updated_at": iso(0),
                 "environment_label": "acme/web"]]]), agent: .codex, home: codexHome); tick()
@@ -171,7 +168,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // Claude Code with Remote Control sits idle on your other Mac. You hide it here. That Mac sleeps, then wakes.
     func test_hiddenSessionStaysHiddenWhenTheOtherComputerSleepsAndWakes() {
-        XCTExpectFailure("Known issue 54: Cloud cards you hid, removed or marked return without anything new")
         func list(_ connection: String, worker: String = "idle") {
             store.syncCloud(Online.parseClaudeCloudSessions([["id": "cse_9", "title": "Mini", "status": "active", "worker_status": worker,
                 "environment_kind": "bridge", "connection_status": connection, "last_event_at": iso(60)]]), agent: .claude, home: claudeHome); tick()
@@ -261,7 +257,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread went quiet three days ago. AgentSignal is opened for the first time and looks it up.
     func test_oldThreadBehindANewGreyCardKeepsItsRealTime() {
-        XCTExpectFailure("Known issue 54: Cloud cards you hid, removed or marked return without anything new")
         spaces([("cse_1", "Thesis"), ("cse_2", "Talk")]); store.syncClaudeProjects()
         expect("Talk: untracked", "Thesis: untracked")
         store.syncProjectThread(cloud("cse_1", .stopped, title: "Chapter 2", minutesAgo: 3 * 24 * 60), folder: "Thesis")
@@ -274,7 +269,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // You hide a grey card (the sign-in had expired, so nothing was known). Later the lookup works: it finished long ago.
     func test_hiddenGreyCardStaysHiddenWhenItsThreadIsLookedUp() {
-        XCTExpectFailure("Known issue 54: Cloud cards you hid, removed or marked return without anything new")
         spaces([("cse_1", "AgentFS")]); store.syncClaudeProjects(); tick()
         expect("AgentFS: untracked")
         store.setHidden(card("cse_1")!, true); tick(); restart()
@@ -314,7 +308,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread asks something and you snooze it. You answer on your phone, and it asks something else before the next refresh.
     func test_aThreadsSecondQuestionWakesASnoozedCard() {
-        XCTExpectFailure("Known issue 51: A snoozed card stays asleep when a different question comes")
         spaces([("cse_1", "Ops")]); store.syncClaudeProjects()
         store.syncProjectThread(cloud("cse_1", .needsYou, title: "Deploy", minutesAgo: 30, report: "Approve the cache size"), folder: "Ops"); tick()
         store.snooze(Store.snoozeKey(card("cse_1")!), until: Date() + 8 * 3600)
@@ -328,7 +321,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread finished an hour ago. You ask it more, and it finishes again before the next refresh.
     func test_aThreadsQuickSecondTurnIsNews() {
-        XCTExpectFailure("Known issue 53: Cloud threads that were quiet, or behind 30 newer ones, are no longer followed")
         spaces([("cse_1", "Ops")]); store.syncClaudeProjects()
         store.syncProjectThread(cloud("cse_1", .working, title: "Deploy"), folder: "Ops")
         store.syncProjectThread(cloud("cse_1", .finished, title: "Deploy", report: "Staging is up"), folder: "Ops"); tick()
@@ -344,7 +336,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // You move a cloud card to Unsorted. The next refresh leaves it there.
     func test_cloudCardYouMovedToUnsortedStaysThere() {
-        XCTExpectFailure("Known issue 42: A card you moved to another project jumps back")
         store.syncCloud([cloud("a", .working), cloud("b", .working, repo: "")], agent: .claude, home: claudeHome)
         XCTAssertEqual(project(of: "a"), "web")
         XCTAssertEqual(project(of: "b"), "Unsorted")
@@ -420,7 +411,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // Live Claude usage is off, Cloud sessions is on. The sign-in ends for good, so the cloud cards stop updating.
     func test_endedSignInIsShownWhenOnlyCloudSessionsIsOn() {
-        XCTExpectFailure("Known issue 56: An ended sign-in is silent when only Cloud sessions is on")
         goOnline()
         UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         list(["running"]); refresh()
@@ -434,7 +424,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread works, goes quiet for hours (Stopped), and then you reply to it on claude.ai.
     func test_stoppedThreadYouReplyToOnTheWebIsFollowedAgain() {
-        XCTExpectFailure("Known issue 53: Cloud threads that were quiet, or behind 30 newer ones, are no longer followed")
         goOnline()
         spaces([("cse_1", "AgentFS")]); store.syncClaudeProjects()
         thread("cse_1", worker: "running", minutesAgo: 0); refresh()
@@ -449,7 +438,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // A thread runs for a long time while you start 30 newer ones in the Claude app. Then it asks for you.
     func test_longThreadIsStillFollowedAfterThirtyNewerOnes() {
-        XCTExpectFailure("Known issue 53: Cloud threads that were quiet, or behind 30 newer ones, are no longer followed")
         goOnline()
         spaces([("cse_long", "Big")]); store.syncClaudeProjects()
         thread("cse_long", worker: "running", minutesAgo: 0); refresh()

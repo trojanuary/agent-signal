@@ -233,7 +233,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// Codex signed in with an API key has no email, plan or limits. Its row keeps the name you gave it, and its chats.
     func test_anAPIKeyLoginKeepsItsNameAndChatsAfterARestart() {
-        XCTExpectFailure("Known issue 37: Codex accounts without a plan, or added by hand, disappear at every restart")
         TestEnv.write(#"{"OPENAI_API_KEY":"fake","tokens":null}"#, to: Paths.home + "/.codex/auth.json")
         codex("SessionStart"); codex("UserPromptSubmit", ask: "Fix it"); tick()
         codex("Stop"); tick()
@@ -264,7 +263,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// A chat from ~/.codex-work, same email as ~/.codex. Resume must use its own folder: `codex resume` can't find it in the other.
     func test_aChatFromASecondFolderWithTheSameEmailResumesThere() {
-        XCTExpectFailure("Known issue 40: Chats from a second Codex folder lose their title, their card or Resume")
         codexLogin(me, plan: "pro"); codexLogin(me, plan: "pro", home: ".codex-work")
         codexLog("a", plan: "pro", used: 10, readMinutesAgo: 100); tick()
         codexChat("x9", title: "Work chat", source: "cli", home: ".codex-work")
@@ -272,12 +270,11 @@ final class CodexAccountsTests: ReplayTestCase {
         codex("UserPromptSubmit", "x9", ask: "Go", home: ".codex-work", more: ["transcript_path": log]); tick()
         codex("SessionEnd", "x9", home: ".codex-work", more: ["transcript_path": log]); tick(); restart(); tick()
         expect("Work chat: stopped")
-        XCTAssertEqual(store.account(card("x9")?.accountID)?.configDir, Paths.home + "/.codex-work", "Actions.resume takes CODEX_HOME from the account")
+        XCTAssertEqual(card("x9")?.configDir, Paths.home + "/.codex-work", "Actions.resume takes CODEX_HOME from the card")
     }
 
     /// The same two folders. A background `codex exec` (no terminal) in ~/.codex-work ends: its card stays in the list.
     func test_aChatFromASecondFolderIsNotHiddenWhenItEnds() {
-        XCTExpectFailure("Known issue 40: Chats from a second Codex folder lose their title, their card or Resume")
         codexLogin(me, plan: "pro"); codexLogin(me, plan: "pro", home: ".codex-work"); codexChat("a", title: "Other")
         codexLog("a", plan: "pro", used: 10, readMinutesAgo: 100); tick()
         codexChat("x9", title: "Nightly check", source: "exec", home: ".codex-work")
@@ -328,7 +325,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You removed the Personal row but still chat with that workspace. Those chats aren't Business ones.
     func test_aChatOfARemovedRowIsNotCountedAsBusiness() {
-        XCTExpectFailure("Known issue 38: Removing, adding back or naming Codex rows mixes up Personal and Business")
         codexLogin(me, plan: "business"); codexLog("b", plan: "business", used: 40, readMinutesAgo: 300); tick()
         codexLogin(me, plan: "pro"); codexLog("a", plan: "pro", used: 10, readMinutesAgo: 200); tick()
         store.remove(row("Personal")); tick(); restart()
@@ -358,7 +354,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You removed both rows, then add only Personal again by hand. Business stays removed.
     func test_addingPersonalBackLeavesBusinessRemoved() {
-        XCTExpectFailure("Known issue 38: Removing, adding back or naming Codex rows mixes up Personal and Business")
         codexLogin(me, plan: "business"); codexLog("b", plan: "business", used: 40, readMinutesAgo: 300); tick()
         codexLogin(me, plan: "pro"); codexLog("a", plan: "pro", used: 10, readMinutesAgo: 200); tick()
         store.remove(row("Business")); store.remove(row("Personal")); restart(); tick()
@@ -371,7 +366,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You removed your Business row and add it again by hand, under your company's name. One row, with its numbers.
     func test_addingBusinessBackUnderItsOwnNameGivesOneRow() {
-        XCTExpectFailure("Known issue 38: Removing, adding back or naming Codex rows mixes up Personal and Business")
         codexLogin(me, plan: "business"); codexLog("b", plan: "business", used: 40, readMinutesAgo: 300); tick()
         store.remove(row("Business")); tick(); restart()
         XCTAssertEqual(rows, [])
@@ -405,7 +399,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// One chat runs for weeks; Codex keeps writing to the folder of the day it began. After 7 newer days it still counts.
     func test_aChatFromWeeksAgoStillUpdatesTheNumbers() {
-        XCTExpectFailure("Known issue 41: A Codex chat that runs for weeks stops updating the limits")
         codexLogin(me, plan: "pro"); codexChat("long", title: "Long one", source: "cli")
         var log = codexLog("long", plan: "pro", used: 5, readMinutesAgo: 15 * 1440, day: "2026/12/01")
         codex("UserPromptSubmit", "long", ask: "Start", more: ["transcript_path": log]); tick()
@@ -424,7 +417,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// In a card's details you pick the other account. It stays picked.
     func test_theAccountYouPickForAChatStays() {
-        XCTExpectFailure("Known issue 39: The account you pick for a chat is changed back")
         codexLogin(me, plan: "business"); codexLog("b", plan: "business", used: 40, readMinutesAgo: 300); tick()
         codexLogin(me, plan: "pro"); codexChat("x1", title: "Chat", source: "cli")
         let log = codexLog("x1", plan: "pro", used: 10, readMinutesAgo: 60)
@@ -453,7 +445,6 @@ final class CodexAccountsTests: ReplayTestCase {
 
     /// You use a Pro login for your company and name its row "Business". The name stays.
     func test_namingAPersonalRowBusinessStays() {
-        XCTExpectFailure("Known issue 38: Removing, adding back or naming Codex rows mixes up Personal and Business")
         codexLogin(me, plan: "pro"); codexLog("a", plan: "pro", used: 10, readMinutesAgo: 60); tick()
         var mine = row("Personal"); mine.label = "Business"; store.update(mine); tick(); restart(); tick()
         XCTAssertEqual(rows, ["Business, \(me), Pro, Weekly 10%"])

@@ -79,7 +79,6 @@ final class TitlesOverTimeTests: ReplayTestCase {
 
     // Claude Code's newest rename is cut off in the middle of a line (the file was being written): the older full rename still counts.
     func test_truncatedNewestRenameKeepsEarlierRename() {
-        XCTExpectFailure("Known issue 63: A pasted 64 KB first request or a cut-off rename loses the name")
         let path = transcript("s3", [said("Sync the folders"), #"{"type":"custom-title","customTitle":"My sync run","sessionId":"s3"}"#,
                                     #"{"type":"ai-title","aiTitle":"Folder sync","sessionId":"s3"}"#,
                                     #"{"type":"custom-title","customTit"#])
@@ -227,7 +226,6 @@ final class TitlesOverTimeTests: ReplayTestCase {
 
     // A first request longer than the 64 KB head AgentSignal reads of the transcript (a pasted log) gets no name.
     func test_firstRequestWithAPastedLogOverSixtyFourKilobytesGetsAName() {
-        XCTExpectFailure("Known issue 63: A pasted 64 KB first request or a cut-off rename loses the name")
         let log = String(repeating: "log line 12345 ok\n", count: 6000)
         let text = "Why does this fail?\n" + log
         let path = transcript("f3", [said(text)])

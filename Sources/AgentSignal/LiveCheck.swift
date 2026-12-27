@@ -46,7 +46,7 @@ enum LiveCheck {
         for agent in AgentKind.allCases {
             report("\(agent.rawValue) hooks installed", HookInstaller.isInstalled(agent), "")
         }
-        report("opencode database", true, "\(OpenCode.recentSessions(hours: 24 * 7).count) sessions in the last 7 days")
+        report("opencode database", true, "\(OpenCode.recentSessions(hours: 24 * 7)?.count ?? 0) sessions in the last 7 days")
 
         checkFileFormats()
 

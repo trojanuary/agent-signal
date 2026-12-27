@@ -110,7 +110,6 @@ final class PermissionsTests: ReplayTestCase {
 
     // You answer in the terminal; Claude Code stops the waiting helper, so it never says it is done.
     func test_buttonsGoAwayWhenTheWaitingHelperIsStopped() throws {
-        XCTExpectFailure("Known issue 32: Allow and Deny stay on a card that can't be answered anymore")
         answerWaitsFor(2)
         let helper = Process(), input = Pipe()
         helper.executableURL = binary; helper.arguments = ["hook", "claude"]
