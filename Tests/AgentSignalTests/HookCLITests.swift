@@ -115,4 +115,30 @@ final class HookCLITests: AgentSignalTestCase {
         XCTAssertNil(events.first?.payload["prompt"])
         XCTAssertNil(events.last?.payload["tool_response"])
     }
+
+    @MainActor func test_C13_codexRequestsItsOwnReviewerAnswersDontNeedYou() {
+        let log = TestEnv.home + "/.codex/sessions/rollout.jsonl"
+        func setReviewer(_ reviewer: String) {
+            TestEnv.write("""
+            {"type":"turn_context","payload":{"approval_policy":"on-request","approvals_reviewer":"user"}}
+            \(String(repeating: #"{"type":"event_msg","payload":{"type":"token_count"}}"# + "\n", count: 5000))\
+            {"type":"turn_context","payload":{"approval_policy":"on-request","approvals_reviewer":"\(reviewer)"}}
+            {"type":"response_item","payload":{"type":"function_call","name":"exec_command"}}
+            """, to: log)
+        }
+        func request(_ session: String) {
+            runBinary(["hook", "codex"], stdin: #"{"hook_event_name":"PreToolUse","session_id":"\#(session)","cwd":"/w","transcript_path":"\#(log)"}"#)
+            runBinary(["hook", "codex"], stdin: #"{"hook_event_name":"PermissionRequest","session_id":"\#(session)","cwd":"/w","transcript_path":"\#(log)","tool_name":"Bash","tool_input":{"command":"node build.js"}}"#)
+        }
+        setReviewer("auto_review")
+        request("auto")
+        XCTAssertEqual(pendingEvents().last?.payload["approvals_reviewer"]?.string, "auto_review", "the newest setting, from the end of a long log")
+        setReviewer("user")
+        request("asks")
+
+        let store = Store(live: false)
+        store.processEvents()
+        XCTAssertEqual(store.data.sessions.first { $0.id == "auto" }?.status, .working, "Codex's reviewer answers it")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "asks" }?.status, .needsYou, "you answer it")
+    }
 }

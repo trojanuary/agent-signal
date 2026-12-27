@@ -1130,7 +1130,9 @@ final class Store {
             return event.payload["source"]?.string == "compact" ? nil : .starting
         case "UserPromptSubmit", "PreToolUse", "PostToolUse", "PreInvocation", "SubagentStart", "PreCompact":
             return .working
-        case "PermissionRequest": return .needsYou
+        case "PermissionRequest":
+            // Codex's own reviewer answers it within seconds; you're never asked, so it isn't waiting for you.
+            return event.payload["approvals_reviewer"]?.string == "auto_review" ? nil : .needsYou
         case "Notification":
             // Only some notifications are a question for you. Others ("idle" a minute after finishing,
             // sign-in done, a background job finished, a mod's message) are not.

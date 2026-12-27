@@ -69,6 +69,12 @@ enum HookCLI {
             queued["message"] = payload["message"]
             if eventName == "StopFailure" { queued["last_assistant_message"] = payload["last_assistant_message"] }
         }
+        // Codex's desktop app lets its own reviewer answer most requests ("Approve for me"), but the
+        // hook still runs first. Which reviewer answers is only in the session's log.
+        if eventName == "PermissionRequest", agent == .codex, let log = payload["transcript_path"]?.string,
+           let reviewer = codexReviewer(log: log) {
+            queued["approvals_reviewer"] = .string(reviewer)
+        }
         var event = HookEvent(
             agent: agent, event: eventName, time: Date(), payload: queued,
             agentPid: agentProcess?.pid, tty: agentProcess?.tty,
@@ -77,7 +83,8 @@ enum HookCLI {
 
         // Optional: let the popover answer permission prompts. Off unless the file exists.
         let waitSeconds = (try? String(contentsOf: Paths.answerPermissions)).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
-        if eventName == "PermissionRequest", agent == .claude || agent == .codex, waitSeconds > 0 {
+        if eventName == "PermissionRequest", agent == .claude || agent == .codex, waitSeconds > 0,
+           queued["approvals_reviewer"]?.string != "auto_review" {
             let id = UUID().uuidString
             event.decisionID = id
             append(event)
@@ -91,6 +98,27 @@ enum HookCLI {
 
         append(event)
         exit(0)
+    }
+
+    /// The newest approvals_reviewer setting in a Codex session log ("user" or "auto_review").
+    /// The logs grow to hundreds of MB, so it reads back from the end, a little more each time.
+    static func codexReviewer(log: String) -> String? {
+        guard let file = FileHandle(forReadingAtPath: log) else { return nil }
+        defer { try? file.close() }
+        let size = (try? file.seekToEnd()) ?? 0
+        let key = #""approvals_reviewer""#
+        for span: UInt64 in [256 << 10, 4 << 20, 32 << 20] {
+            let start = size > span ? size - span : 0
+            try? file.seek(toOffset: start)
+            let text = String(decoding: (try? file.readToEnd()) ?? Data(), as: UTF8.self)
+            if let found = text.range(of: key, options: .backwards) {
+                // "approvals_reviewer":"auto_review" or "approvals_reviewer": "auto_review"
+                let value = text[found.upperBound...].drop { $0 == ":" || $0 == " " || $0 == "\"" }.prefix { $0 != "\"" }
+                return value.isEmpty ? nil : String(value)
+            }
+            if start == 0 { break }
+        }
+        return nil
     }
 
     // MARK: Claude status line: records the 5-hour and weekly limits, then runs the user's own status line.
