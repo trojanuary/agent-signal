@@ -80,8 +80,11 @@ final class Store {
     var signInNeeded: Set<String> = [] {
         didSet { oldValue.subtracting(signInNeeded).forEach { forgetHidden("login \($0)") } }
     }
-    /// Claude Code's sign-in has run out, so live Claude usage can't update until `claude` runs once.
+    /// Anthropic refused Claude Code's sign-in, so live Claude usage can't update until `claude` runs once.
     var claudeSignInExpired = false { didSet { if !claudeSignInExpired { forgetHidden("claude sign-in") } } }
+    /// Claude Code hasn't run for a few hours, so its access token is old and live usage waits for it.
+    /// Happens every day and fixes itself, so the usage card mentions it and Attention doesn't.
+    var claudeUsagePaused = false
     /// Codex was installed with npm and its `node` can't be found, so it can't start.
     var codexNeedsNode = false { didSet { if !codexNeedsNode { forgetHidden("codex needs node") } } }
 
@@ -127,7 +130,9 @@ final class Store {
                                        text: "macOS blocks AgentSignal's pop-ups",
                                        detail: "Click to open Notifications, then turn on AgentSignal", action: .notificationSettings))
         }
-        if claudeSignInExpired {
+        // A sign-in that has ended already has its own line above.
+        let signInEnded = claudeSignInEnds.map { $0 < Date() } ?? false
+        if claudeSignInExpired, !signInEnded {
             items.append(AttentionItem(id: "claude sign-in", symbol: "person.crop.circle.badge.exclamationmark",
                                        text: "Claude Code's sign-in has expired",
                                        detail: "Run claude once in Terminal, then refresh. Click to copy: claude", action: .copy("claude")))
@@ -1905,10 +1910,20 @@ final class Store {
 
     /// Live Claude limits from Anthropic (see Online.swift). On unless turned off in Settings.
     func fetchLiveClaudeUsage(now: Bool = false) {
-        guard Store.setupDone, UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true,
+        guard UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true else {
+            // Turned off: nothing waits for the sign-in anymore. (Only written when it changes, because a write redraws the views.)
+            if claudeSignInExpired { claudeSignInExpired = false }
+            if claudeUsagePaused { claudeUsagePaused = false }
+            return
+        }
+        guard Store.setupDone,
               let account = data.accounts.first(where: { $0.agent == .claude && $0.configDir == Paths.home + "/.claude" }) else { return }
-        Online.fetchClaudeUsage(now: now, expired: { [weak self] in self?.claudeSignInExpired = true }) { [weak self] windows in
+        Online.fetchClaudeUsage(now: now, paused: { claudeUsagePaused = true }, refused: { [weak self] in
+            self?.claudeUsagePaused = false
+            self?.claudeSignInExpired = true
+        }) { [weak self] windows in
             guard let self else { return }
+            if self.claudeUsagePaused { self.claudeUsagePaused = false }
             if self.claudeSignInExpired { self.claudeSignInExpired = false }   // a write redraws the views, even with the same value
             self.forgetHidden("claude sign-in")
             self.setUsage(windows, for: account.id, evenIfEmpty: true)

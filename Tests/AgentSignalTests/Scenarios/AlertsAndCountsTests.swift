@@ -218,7 +218,6 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Claude Code's sign-in ran out: one alert, not "has ended" and "has expired" both.
     func test_anEndedClaudeSignInIsOneAlert() {
-        XCTExpectFailure("Known issue 70: One ended sign-in gives two alerts")
         store.claudeSignInEnds = Date() + 3600; tick()
         XCTAssertEqual(alerts("claude sign-in"), 1)
         store.claudeSignInEnds = Date() - 3600; tick()

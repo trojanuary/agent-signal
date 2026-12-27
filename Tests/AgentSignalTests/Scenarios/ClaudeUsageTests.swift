@@ -277,33 +277,34 @@ final class ClaudeUsageTests: ReplayTestCase {
         XCTAssertEqual(bars, ["5-hour 0%", "Weekly 41%"])
     }
 
-    // Sign-in expires, is renewed, is refused by Anthropic, renewed again: the card says so only while true.
-    func test_signInExpiredAndRenewed() {
+    // Overnight the access token gets old: no alert. Claude Code renews it. Later Anthropic refuses the
+    // sign-in: that is an alert, until it works again.
+    func test_oldTokenIsQuietAndARefusedSignInAlerts() {
         store.discoverAccounts()
         if claudeAccount == nil { statusLine(week: (10, inHours(50))); tick() }
         login(expiresIn: -60)
         store.fetchLiveClaudeUsage(now: true)
-        XCTAssertTrue(store.claudeSignInExpired)
+        XCTAssertTrue(store.claudeUsagePaused)
+        XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
         XCTAssertTrue(FakeServer.requests.isEmpty)
         login()
         live(#""seven_day":\#(json(12, inHours(50)))"#)
-        XCTAssertFalse(store.claudeSignInExpired)
+        XCTAssertFalse(store.claudeUsagePaused)
         live("", status: 401)
-        XCTAssertTrue(store.claudeSignInExpired)
+        XCTAssertTrue(store.attention.contains { $0.id == "claude sign-in" })
         XCTAssertEqual(bars, ["Weekly 12%"], "the last numbers stay")
         live(#""seven_day":\#(json(13, inHours(50)))"#)
         XCTAssertFalse(store.claudeSignInExpired)
         XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
     }
 
-    // Sign-in expired, then you turn Live Claude usage off: the warning about it can't stay forever.
+    // The sign-in is refused, then you turn Live Claude usage off: the warning about it can't stay forever.
     func test_turningLiveUsageOffClearsTheExpiredWarning() {
-        XCTExpectFailure("Known issue 67: The sign-in warning stays after live usage is turned off")
         statusLine(week: (10, inHours(50))); tick()
-        login(expiresIn: -60)
-        store.fetchLiveClaudeUsage(now: true)
-        UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         login()
+        live("", status: 401)
+        XCTAssertTrue(store.claudeSignInExpired)
+        UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         store.refreshUsageNow(.claude); tick()
         XCTAssertFalse(store.claudeSignInExpired)
     }
