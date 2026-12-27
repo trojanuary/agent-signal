@@ -34,6 +34,7 @@ struct PopoverView: View {
                         }
                     }
                     .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 10)
+                    .coordinateSpace(.named("cards"))   // a card's place in the list, whatever the scrolling (see SessionCard)
                 }
                 .onChange(of: scrollTarget) { _, target in
                     guard let target else { return }
@@ -106,15 +107,24 @@ struct PopoverView: View {
         .buttonStyle(.plain).help(help)
     }
 
-    /// The popover sits above other windows, so it closes first: otherwise it covered Settings.
+    /// The popover sits above other windows, so it closes first: otherwise it covers the one that opens.
+    /// A click on its icon, because closing only the window leaves the icon lit and the next click does nothing.
+    private func closePopover() {
+        func button(in view: NSView) -> NSStatusBarButton? {
+            view as? NSStatusBarButton ?? view.subviews.lazy.compactMap(button).first
+        }
+        NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
+    }
+
     private func showSettings() {
-        popoverWindow?.close()
+        closePopover()
         NSApp.activate(ignoringOtherApps: true)
         openSettings()
     }
 
     private func open(tab: String?) {
         UserDefaults.standard.set(tab, forKey: "mainWindowSheet")
+        closePopover()
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: "main")
     }
@@ -125,7 +135,7 @@ struct PopoverView: View {
         HStack(spacing: 4) {
             chip("All", nil)
             chip("Needs you \(store.sessions(status: .needsYou).count)", .needsYou)
-            chip("Working \(store.sessions.filter { $0.status == .working || $0.status == .starting }.count)", .working)
+            chip("Working \(store.workingSessions.count)", .working)
             chip("Finished \(store.sessions(status: .finished).count)", .finished)
             chip("Stopped \(store.sessions(status: .stopped).count)", .stopped)
             Spacer(minLength: 0)
@@ -208,7 +218,7 @@ struct PopoverView: View {
         let needs = store.sessions(status: .needsYou).sorted { a, b in
             (store.snoozedUntil(Store.snoozeKey(a)) == nil ? 0 : 1) < (store.snoozedUntil(Store.snoozeKey(b)) == nil ? 0 : 1)
         }
-        let working = store.sessions.filter { $0.status == .working || $0.status == .starting }
+        let working = store.workingSessions
         let finished = store.sessions(status: .finished)
         let stopped = store.sessions(status: .stopped)
         let untracked = store.sessions(status: .untracked)

@@ -14,14 +14,13 @@ final class InterleaveTests: ReplayTestCase {
 
     // Claude runs two tools at once (two sub-agents). One asks permission; the other finishes while that prompt is still open.
     func test_aParallelToolFinishingKeepsThePermissionPromptUp() {
-        XCTExpectFailure("Known issue 1: A helper agent's step clears another helper's waiting question")
         let prompt = UUID().uuidString
         claude("UserPromptSubmit", ask: "Tidy the repo", pid: getpid()); tick()
         expect("app: working")
         claude("PreToolUse"); claude("PreToolUse")
-        claude("PermissionRequest", tool: "Bash", input: "rm -rf build", decision: prompt); tick()
+        claude("PermissionRequest", tool: "Bash", input: "rm -rf build", decision: prompt, more: ["tool_call": "rm"]); tick()
         expect("app: needsYou (Allow Bash: rm -rf build?)")
-        claude("PostToolUse"); tick()   // the other tool, a file read, is done
+        claude("PostToolUse", more: ["tool_call": "read"]); tick()   // the other tool, a file read, is done
         expect("app: needsYou (Allow Bash: rm -rf build?)", because: "Claude still waits for your answer")
         XCTAssertEqual(card("s1")?.pendingDecisionID, prompt, "and the Allow and Deny buttons still answer it")
         claude("Notification", more: ["notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"]); tick()
@@ -139,7 +138,8 @@ final class InterleaveTests: ReplayTestCase {
         codex("PermissionRequest", "b", folder: "/work/b", tool: "shell", input: "rm x", minutesAgo: 120)
         restart()
         expect("a: stopped", "b: needsYou (Allow shell: rm x?)")
-        XCTAssertEqual(store.unread, [], "nothing pops up for what is hours old")
+        XCTAssertEqual(store.unread, ["b"], "one alert for the question that still waits, none for what is over")
+        store.unread = []
         XCTAssertEqual(card("a")?.statusSince.timeIntervalSinceNow ?? 0, -169 * 60, accuracy: 60)
         XCTAssertEqual(card("b")?.statusSince.timeIntervalSinceNow ?? 0, -120 * 60, accuracy: 60)
         XCTAssertEqual(store.menuBarCount(), store.attention.count + 1, "but the menu bar counts the one that waits")
@@ -210,7 +210,6 @@ final class InterleaveTests: ReplayTestCase {
     // Antigravity and opencode report every step of a turn like a new request. You remove one card and hide the other
     // mid-turn, then AgentSignal restarts (an update) while those turns still run.
     func test_cardsPutAwayMidTurnStayAwayWhenTheAppRestartsDuringThatTurn() {
-        XCTExpectFailure("Known issue 15: A card put away in the middle of a turn returns after AgentSignal restarts")
         func agy(_ name: String) { hook(.agy, name, "g", folder: "/work/gem", configDir: gemini) }
         func oc(_ name: String) { hook(.opencode, name, "o", folder: "/work/oc", configDir: OpenCode.configDir) }
         agy("PreInvocation"); oc("UserPromptSubmit"); tick()

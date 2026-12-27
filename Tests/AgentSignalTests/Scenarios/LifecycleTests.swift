@@ -20,7 +20,6 @@ final class LifecycleTests: ReplayTestCase {
     // You remove an opencode card in the middle of a turn, close opencode (no end of turn is sent), open it
     // again later and send that session a new request. AgentSignal was running the whole time.
     func test_removedOpencodeCardComesBackOnANewRequestAfterOpencodeWasClosedMidTurn() {
-        XCTExpectFailure("Known issue 16: A card put away before its agent was closed or had started ignores your next request")
         opencode([(id: "o1", folder: "/work/oc", busy: true, minutesAgo: 0)])
         hook(.opencode, "UserPromptSubmit", "o1", folder: "/work/oc", configDir: OpenCode.configDir); tick()
         XCTAssertEqual(card("o1")?.status, .working)
@@ -498,7 +497,6 @@ final class LifecycleTests: ReplayTestCase {
     // AgentSignal is closed (an update is replacing it). In those seconds Claude asks for permission and
     // is still waiting when the app is back. That is news: you should get the alert you would have got.
     func test_questionStillWaitingWhenTheAppOpensIsAlerted() {
-        XCTExpectFailure("Known issue 76: A question asked while AgentSignal was closed gives no alert when it opens")
         claude("UserPromptSubmit", ask: "Deploy"); tick()
         expect("app: working")
         claude("PermissionRequest", tool: "Bash", input: "npm publish")

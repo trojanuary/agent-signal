@@ -64,7 +64,7 @@ enum Demo {
             return s
         }
         var waiting = session("demo-1", .claude, claude, checkout, "Add retries to the payment webhook", .needsYou, minutesAgo: 1, runsIn: .terminal)
-        waiting.waitingFor = "Allow Bash: npm test -- webhooks?"
+        waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?")]
         waiting.lastAsk = "retry failed webhooks three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
         cloud.folder = ""

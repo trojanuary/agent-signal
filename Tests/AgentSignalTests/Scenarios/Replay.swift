@@ -42,6 +42,7 @@ class ReplayTestCase: AgentSignalTestCase {
         store.nameClaudeSessions()
         store.settleOldClaudeAppCards()
         store.expireSnoozes()
+        store.forgetHiddenAlerts()
         store.syncClaudeProjects()
         store.checkLimitAlerts()
         store.refreshCodexUsage()

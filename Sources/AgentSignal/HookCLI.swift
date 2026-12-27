@@ -1,5 +1,6 @@
-import Foundation
+import CryptoKit
 import Darwin
+import Foundation
 
 // The same AgentSignal binary is also the hook helper. Agents run it as
 //   AgentSignal hook claude|codex|agy|opencode
@@ -50,7 +51,8 @@ enum HookCLI {
         let agentProcess = findAgentProcess(named: agent == .agy ? "agy" : agent.rawValue)
 
         // Keep the queue useful while the app is closed without retaining tool results or raw prompts.
-        let fields = ["session_id", "conversationId", "cwd", "workspacePaths", "transcript_path", "transcriptPath", "notification_type", "source"]
+        let fields = ["session_id", "conversationId", "cwd", "workspacePaths", "transcript_path", "transcriptPath", "notification_type", "source",
+                      "agent_id", "request_id"]
         var queued = payload.filter { fields.contains($0.key) }
         // Read here, not in the app: macOS would ask before letting the app look into Documents or Desktop.
         if let repo = GitRepo(folder: payload["cwd"]?.string ?? "") {
@@ -69,6 +71,7 @@ enum HookCLI {
             queued["message"] = payload["message"]
             if eventName == "StopFailure" { queued["last_assistant_message"] = payload["last_assistant_message"] }
         }
+        queued["tool_call"] = toolCall(payload).map { .string($0) }
         // Codex's desktop app lets its own reviewer answer most requests ("Approve for me"), but the
         // hook still runs first. Which reviewer answers is only in the session's log.
         if eventName == "PermissionRequest", agent == .codex, let log = payload["transcript_path"]?.string,
@@ -83,8 +86,9 @@ enum HookCLI {
 
         // Optional: let the popover answer permission prompts. Off unless the file exists.
         let waitSeconds = (try? String(contentsOf: Paths.answerPermissions)).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+        // Claude's questions and plans need more than a yes or no, so those are answered in Claude.
         if eventName == "PermissionRequest", agent == .claude || agent == .codex, waitSeconds > 0,
-           queued["approvals_reviewer"]?.string != "auto_review" {
+           queued["approvals_reviewer"]?.string != "auto_review", !openQuestions.contains(payload["tool_name"]?.string ?? "") {
             let id = UUID().uuidString
             event.decisionID = id
             append(event)
@@ -98,6 +102,16 @@ enum HookCLI {
 
         append(event)
         exit(0)
+    }
+
+    /// Claude's tools that ask you something Allow or Deny can't answer.
+    static let openQuestions = ["AskUserQuestion", "ExitPlanMode"]
+
+    /// A fingerprint of a tool and its input, to tell which call a later event is about without keeping what it says.
+    private static func toolCall(_ payload: [String: JSONValue]) -> String? {
+        guard let tool = payload["tool_name"]?.string, let input = payload["tool_input"] else { return nil }
+        let text = tool + " " + input.summary
+        return SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     /// The newest approvals_reviewer setting in a Codex session log ("user" or "auto_review").

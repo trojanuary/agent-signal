@@ -80,7 +80,7 @@ import XCTest
         row("o1"); tick(); expect("app: working")
         row("o1", archived: true); tick(); expect("app: stopped")
         restart(); tick(); expect("app: stopped")
-        row("o1"); tick(); expect("app: working")
+        row("o1", updated: -0.05); tick(); expect("app: working")   // seconds later, not at the same moment
         sql(OpenCode.database, "DELETE FROM session_v2"); oc("SessionEnd"); tick(); expect("app: stopped")
         restart(); tick(); expect("app: stopped")
     }
@@ -119,7 +119,7 @@ import XCTest
         row("o1", title: "Deploy"); tick(); expect("Deploy: working")
         OpenCode.isRunning = { false }; tick(); expect("Deploy: stopped")
         restart(); tick(); expect("Deploy: stopped")
-        OpenCode.isRunning = { true }; row("o1", title: "Deploy"); tick(); expect("Deploy: working")
+        OpenCode.isRunning = { true }; row("o1", updated: -0.05, title: "Deploy"); tick(); expect("Deploy: working")
         row("o1", idle: 0, title: "Deploy"); tick(); expect("Deploy: finished")
     }
 
@@ -135,11 +135,11 @@ import XCTest
 
     // Two commands ask at once; you allow the first. The second is still waiting for you.
     func test_secondPermissionStillPendingKeepsNeedsYou() {
-        XCTExpectFailure("Known issue 2: When two requests wait, answering one hides the other")
         row("o1"); oc("UserPromptSubmit"); tick()
         oc("PermissionRequest", tool: "bash"); tick()
-        oc("PermissionRequest", tool: "edit"); tick(); expect("app: needsYou (Allow edit?)")
+        oc("PermissionRequest", tool: "edit"); tick(); expect("app: needsYou (Allow bash?)")
         oc("PostToolUse"); tick()   // the answer to the first one
+        expect("app: needsYou (Allow edit?)")
         XCTAssertEqual(card("o1")?.status, .needsYou, "one question is still open")
     }
 
@@ -156,7 +156,6 @@ import XCTest
 
     // A sub-agent asks for permission: something must say "Needs you" until you answer.
     func test_subagentPermissionKeepsNeedsYou() {
-        XCTExpectFailure("Known issue 11: An opencode sub-agent gets its own card and alert, and its question is lost")
         row("o1", title: "app"); oc("UserPromptSubmit"); tick()
         row("kid", title: "Explore", parent: "o1"); oc("SessionStart", "kid"); oc("UserPromptSubmit", "kid")
         oc("PermissionRequest", "kid", tool: "bash"); store.processEvents()
@@ -167,7 +166,6 @@ import XCTest
 
     // A sub-agent runs and finishes inside your turn: still one card, and no alert while the turn goes on.
     func test_finishedSubagentMakesNoCardOfItsOwn() {
-        XCTExpectFailure("Known issue 11: An opencode sub-agent gets its own card and alert, and its question is lost")
         row("o1", title: "app"); oc("UserPromptSubmit"); tick(); expect("app: working")
         store.unread = []
         row("kid", title: "Explore", parent: "o1"); oc("SessionStart", "kid"); oc("UserPromptSubmit", "kid"); store.processEvents()
@@ -180,7 +178,6 @@ import XCTest
 
     // One terminal is closed mid-turn while another opencode stays open: its card stops once and stays stopped.
     func test_closedTerminalMidTurnDoesNotFlicker() {
-        XCTExpectFailure("Known issue 12: An opencode turn that was cut off flickers between Stopped and Working, with repeated alerts")
         let terminal = process()
         row("o1", title: "app"); oc("UserPromptSubmit", pid: terminal.processIdentifier); tick(); expect("app: working")
         terminal.terminate(); terminal.waitUntilExit()
@@ -191,7 +188,6 @@ import XCTest
 
     // No plugin: yesterday's turn was cut off by closing the terminal. Opening opencode today doesn't make it Working again.
     func test_cutOffTurnIsNotWorkingWhenYouReopenOpencode() {
-        XCTExpectFailure("Known issue 12: An opencode turn that was cut off flickers between Stopped and Working, with repeated alerts")
         row("o1"); tick(); expect("app: working")
         OpenCode.isRunning = { false }; tick(); expect("app: stopped")
         letTimePass(hours: 16); row("o1", updated: 16 * 60); restart()
@@ -241,7 +237,6 @@ import XCTest
 
     // You remove a card mid-turn and restart AgentSignal: the same turn's next step doesn't bring it back.
     func test_removedMidTurnStaysRemovedAfterRestart() throws {
-        XCTExpectFailure("Known issue 15: A card put away in the middle of a turn returns after AgentSignal restarts")
         row("o1"); oc("UserPromptSubmit"); tick()
         store.remove(try XCTUnwrap(card("o1"))); oc("UserPromptSubmit"); tick(); expect()
         restart(); tick(); expect()
@@ -283,7 +278,6 @@ import XCTest
 
     // The agent asks you a multiple-choice question (opencode's question tool): the card says it needs you.
     func test_questionFromTheAgentShowsNeedsYou() {
-        XCTExpectFailure("Known issue 13: opencode's questions and errors don't show as Needs you")
         plugin([#"{type:'session.status', properties:{sessionID:'o1', status:{type:'busy'}}}"#]); tick()
         plugin([#"{type:'question.asked', properties:{id:'q1', sessionID:'o1', questions:[{question:'Which database?'}]}}"#]); tick()
         XCTAssertEqual(card("o1")?.status, .needsYou)
@@ -291,7 +285,6 @@ import XCTest
 
     // The turn dies on a provider error: the card says it needs you, not "finished, ready for review".
     func test_erroredTurnIsNotShownAsFinished() {
-        XCTExpectFailure("Known issue 13: opencode's questions and errors don't show as Needs you")
         plugin([#"{type:'session.status', properties:{sessionID:'o1', status:{type:'busy'}}}"#]); tick()
         plugin([#"{type:'session.error', properties:{sessionID:'o1', error:{name:'ProviderAuthError', data:{message:'Invalid API key'}}}}"#,
                 #"{type:'session.idle', properties:{sessionID:'o1'}}"#]); tick()

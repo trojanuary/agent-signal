@@ -34,7 +34,7 @@ final class HookInstallerTests: AgentSignalTestCase {
 
     func test_H11_claudeHooksUpdateThemselvesWhenAnEventIsAdded() throws {
         writeUserClaudeSettings()
-        HookInstaller.updateClaudeHooksIfNeeded()
+        HookInstaller.updateHooksIfNeeded()
         XCTAssertFalse(HookInstaller.isInstalled(.claude), "never installs hooks you didn't turn on")
 
         try HookInstaller.install(.claude)
@@ -45,7 +45,7 @@ final class HookInstallerTests: AgentSignalTestCase {
         json["hooks"] = hooks
         try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: claudeFile))
 
-        HookInstaller.updateClaudeHooksIfNeeded()
+        HookInstaller.updateHooksIfNeeded()
         let updated = TestEnv.readJSON(claudeFile)
         XCTAssertEqual(commands(updated, "StopFailure").filter { $0.contains("AgentSignal") }.count, 1)
         XCTAssertTrue(commands(updated, "Stop").contains("say done"), "your own hooks stay")
@@ -194,7 +194,7 @@ final class HookInstallerTests: AgentSignalTestCase {
         XCTAssertTrue(HookInstaller.runsFromTemporaryPlace)
         for agent in AgentKind.allCases { XCTAssertThrowsError(try HookInstaller.install(agent)) }
         XCTAssertThrowsError(try HookInstaller.installStatusline())
-        HookInstaller.updateClaudeHooksIfNeeded()
+        HookInstaller.updateHooksIfNeeded()
         XCTAssertEqual(try String(contentsOfFile: claudeFile), before, "hooks that work are left alone")
 
         try HookInstaller.uninstall(.claude)
@@ -281,7 +281,7 @@ final class HookInstallerTests: AgentSignalTestCase {
 
     func test_statusLineAloneDoesNotInstallClaudeHooks() throws {
         try HookInstaller.installStatusline()
-        HookInstaller.updateClaudeHooksIfNeeded()
+        HookInstaller.updateHooksIfNeeded()
         XCTAssertFalse(HookInstaller.isInstalled(.claude))
         XCTAssertNil(TestEnv.readJSON(claudeFile)["hooks"])
     }

@@ -43,7 +43,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// An SSH session runs a 25-minute training step. The record says nothing meanwhile: no summary, no question.
     func test_sshSessionStaysWorkingDuringALongToolRun() {
-        XCTExpectFailure("Known issue 23: A long quiet command in the Claude app counts as finished after 10 minutes")
         claudeApp("c1", title: "Train model", more: ssh); tick(); expect("Train model: working")
         letTimePass(hours: 0.1); claudeApp("c1", title: "Train model", minutesAgo: 6, more: ssh); tick(); expect("Train model: working")
         letTimePass(hours: 0.1); claudeApp("c1", title: "Train model", minutesAgo: 12, more: ssh); tick()
@@ -55,7 +54,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// You hide an SSH session while it works. It goes quiet in a long tool run, then carries on with the same turn.
     func test_hiddenSshSessionStaysHiddenThroughALongToolRun() {
-        XCTExpectFailure("Known issue 23: A long quiet command in the Claude app counts as finished after 10 minutes")
         claudeApp("c1", title: "Train model", more: ssh); tick(); expect("Train model: working")
         store.setHidden(card("c1")!, true); tick(); expect()
         letTimePass(hours: 0.2); claudeApp("c1", title: "Train model", minutesAgo: 12, more: ssh); tick(); expect()
@@ -66,7 +64,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// A session waits for you. You mark it finished, because you won't answer. The next day nothing has changed.
     func test_waitingSessionYouMarkedFinishedStaysThatWayTheNextDay() {
-        XCTExpectFailure("Known issue 25: A waiting Claude app session you marked finished waits again the next day")
         claudeApp("c1", title: "Train model", more: ssh + waiting); tick(); expect("Train model: needsYou")
         store.setStatus(card("c1")!, .finished); tick(); expect("Train model: finished")
         letTimePass(hours: 12); claudeApp("c1", title: "Train model", minutesAgo: 720, more: ssh + waiting); tick(); expect("Train model: finished")
@@ -189,7 +186,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// A Cowork record first has no Claude Code id. You rename the card, then the id comes.
     func test_coworkSessionStaysOneCardWhenItsIdComesLater() {
-        XCTExpectFailure("Known issue 26: A Claude app session becomes two cards, or returns, when its id comes late or changes")
         cowork("w1", cli: nil, title: "Review"); tick(); expect("Review: working")
         var s = card("local_w1")!; s.title = "My review"; store.update(s)
         cowork("w1", cli: "abc", title: "Review"); tick(); expect("My review: working")
@@ -199,7 +195,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// You remove a Cowork session before its Claude Code id is known. The id comes: it stays removed.
     func test_removedCoworkSessionStaysRemovedWhenItsIdComes() {
-        XCTExpectFailure("Known issue 26: A Claude app session becomes two cards, or returns, when its id comes late or changes")
         cowork("w1", cli: nil, title: "Review"); tick(); expect("Review: working")
         store.remove(card("local_w1")!); tick(); expect()
         cowork("w1", cli: "abc", title: "Review"); tick(); expect(because: "you removed it")
@@ -208,7 +203,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// Cowork asks for permission overnight, you allow it, then one command takes 12 minutes.
     func test_coworkPermissionOvernightThenALongCommand() {
-        XCTExpectFailure("Known issue 23: A long quiet command in the Claude app counts as finished after 10 minutes")
         let ask = #"{"type":"system","subtype":"permission_request","tool_name":"Bash"}"# + "\n", yes = #"{"type":"system","subtype":"permission_response"}"# + "\n"
         let command = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}"# + "\n", result = #"{"type":"result","subtype":"success"}"# + "\n"
         cowork("w1", cli: "w1", title: "Review", log: command); tick(); expect("Review: working")
@@ -224,7 +218,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// Hooks aren't installed. You press Esc in the Code tab: Claude Code says idle, the app's record has no summary.
     func test_escInTheCodeTabWithoutHooksIsOneAlertAndStaysFinished() {
-        XCTExpectFailure("Known issue 24: Esc in the Code tab without hooks repeats the Finished alert")
         claudeApp("s1", title: "Fix login", minutesAgo: 1); claudeSays("busy", secondsFromNow: -60); tick(); expect("Fix login: working")
         claudeSays("idle"); tick(); expect("Fix login: finished", because: "Claude Code itself says it is idle")
         store.unread = []; tick(); expect("Fix login: finished")
@@ -235,7 +228,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// Hooks aren't installed. A build takes 12 minutes; Claude Code itself says busy all along.
     func test_codeTabSessionStaysWorkingWhileClaudeCodeSaysBusy() {
-        XCTExpectFailure("Known issue 23: A long quiet command in the Claude app counts as finished after 10 minutes")
         claudeApp("s1", title: "Fix login"); claudeSays("busy"); tick(); expect("Fix login: working")
         letTimePass(hours: 0.2); claudeApp("s1", title: "Fix login", minutesAgo: 12); claudeSays("busy", secondsFromNow: -720); tick()
         expect("Fix login: working"); XCTAssertEqual(store.unread, [])
@@ -303,7 +295,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// The record comes before the Claude Code id. You rename the card. Then the id and the first hook event come together.
     func test_renamedEarlyCardKeepsItsNameWhenHooksStart() {
-        XCTExpectFailure("Known issue 26: A Claude app session becomes two cards, or returns, when its id comes late or changes")
         TestEnv.write(#"{"sessionId":"local_s1","cwd":"/work/app","title":"","lastActivityAt":\#(Date().timeIntervalSince1970 * 1000)}"#, to: ClaudeApp.codeFolder + "/a/o/local_s1.json")
         tick(); expect("app: working")
         var s = card("local_s1")!; s.title = "Mine"; s.note = "for Ana"; store.update(s); tick(); expect("Mine: working")
@@ -314,7 +305,6 @@ final class ClaudeDesktopTests: ReplayTestCase {
 
     /// /clear in an SSH session gives the same record a new Claude Code id. In the app it is still one session.
     func test_recordThatChangesItsClaudeCodeIdStaysOneCard() {
-        XCTExpectFailure("Known issue 26: A Claude app session becomes two cards, or returns, when its id comes late or changes")
         func record(_ cli: String, _ more: String = "") {
             TestEnv.write(#"{"sessionId":"local_r","cliSessionId":"\#(cli)","title":"Train model","lastActivityAt":\#(Date().timeIntervalSince1970 * 1000)\#(ssh)\#(more)}"#, to: ClaudeApp.codeFolder + "/a/o/local_r.json")
         }

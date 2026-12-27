@@ -228,12 +228,16 @@ struct MenuBarLabel: View {
 /// while it is open.
 struct PopoverHost: View {
     @State private var open = false
+    @State private var window: NSWindow?
 
     var body: some View {
         ZStack { if open { PopoverView() } }
             .frame(width: 420, height: 680)
-            .onAppear { open = true }
-            .onDisappear { open = false }
+            .background(WindowReader { window = $0; open = $0.isVisible })
+            // SwiftUI only reports the popover appearing and disappearing the first time; its window always knows.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+                if let window, note.object as? NSWindow === window { open = window.isVisible }
+            }
     }
 }
 

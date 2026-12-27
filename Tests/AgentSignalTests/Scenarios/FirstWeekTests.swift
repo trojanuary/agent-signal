@@ -6,6 +6,7 @@ import XCTest
 final class FirstWeekTests: ReplayTestCase {
     override func tearDown() {
         HookInstaller.runningExecutable = Bundle.main.executablePath
+        UserDefaults.standard.removeObject(forKey: "codexApprovals")   // kept between runs
         super.tearDown()
     }
 
@@ -297,7 +298,6 @@ final class FirstWeekTests: ReplayTestCase {
     // Codex is connected, then the app is moved to another folder and opened there.
     // Claude's hooks follow the app at launch. Codex's and the status line should point at the new place too.
     func test_appMovedToAnotherFolderUpdatesEveryHookItWrote() throws {
-        XCTExpectFailure("Known issue 29: After the app is moved, Codex hooks and the status line still point at the old place")
         let old = "/Users/x/Applications/AgentSignal.app/Contents/MacOS/AgentSignal"
         let new = "/Applications/AgentSignal.app/Contents/MacOS/AgentSignal"
         HookInstaller.runningExecutable = old
@@ -309,7 +309,7 @@ final class FirstWeekTests: ReplayTestCase {
 
         HookInstaller.runningExecutable = new
         restart()
-        HookInstaller.updateClaudeHooksIfNeeded()
+        HookInstaller.updateHooksIfNeeded()
         XCTAssertTrue(commands(TestEnv.readJSON(claudeFile), "Stop").contains { $0.contains("'\(new)'") }, "Claude follows the app")
         let codex = TestEnv.readJSON(TestEnv.home + "/.codex/hooks.json")
         XCTAssertTrue(commands(codex, "Stop").contains { $0.contains("'\(new)'") }, "Codex hooks point at the app that is open")

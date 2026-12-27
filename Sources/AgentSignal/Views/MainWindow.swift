@@ -95,8 +95,8 @@ struct MainWindow: View {
         let name = newName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
         switch renaming {
-        case .project(var p)?: p.name = name; store.update(p)
-        case .session(var s)?: s.title = name; store.update(s)
+        case .project(let p)?: if var now = store.project(p.id) { now.name = name; store.update(now) }
+        case .session(let s)?: store.edit(s.id) { $0.title = name }
         default: break
         }
     }
@@ -292,7 +292,7 @@ struct MainWindow: View {
                 MarkAsButtons(session: s)
                 Menu("Move to project") {
                     ForEach(store.data.projects) { p in
-                        Button(p.name) { var c = s; c.projectID = p.id; store.update(c) }
+                        Button(p.name) { store.edit(s.id) { $0.projectID = p.id } }
                     }
                 }
                 Divider()
@@ -324,7 +324,7 @@ struct MainWindow: View {
         }
         Menu("Move \(picked.count) to project") {
             ForEach(store.data.projects) { p in
-                Button(p.name) { for s in picked { var c = s; c.projectID = p.id; store.update(c) } }
+                Button(p.name) { for s in picked { store.edit(s.id) { $0.projectID = p.id } } }
             }
         }
         Divider()

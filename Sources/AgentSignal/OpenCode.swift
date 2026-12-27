@@ -5,17 +5,19 @@ import SQLite3
 /// installing anything. Only the session_v2 table is read; the tables holding logins and
 /// secrets (account, control_account, credential) are never touched.
 ///
-/// Limitation: opencode does not store pending permission requests, so its sessions show
-/// Working / Finished / Stopped but never Needs you.
+/// Limitation: opencode does not store pending permission requests, so from here its sessions show
+/// Working / Finished / Stopped but never Needs you. Its plugin (see HookInstaller) reports those.
 enum OpenCode {
     static let database = Paths.home + "/.local/share/opencode/opencode.db"
     static let configDir = Paths.home + "/.local/share/opencode"
 
-    /// The only query AgentSignal runs on opencode's database.
+    /// The two queries AgentSignal runs on opencode's database.
     static let query = """
         SELECT id, directory, title, time_created, time_updated, time_idle, time_archived
         FROM session_v2 WHERE parent_id IS NULL AND time_updated > ?
         """
+
+    static let parentQuery = "SELECT parent_id FROM session_v2 WHERE id = ?"
 
     struct Row {
         let id, directory, title: String
@@ -56,13 +58,35 @@ enum OpenCode {
         return process.terminationStatus == 0
     }
 
+    private static func open() -> OpaquePointer? {
+        guard FileManager.default.fileExists(atPath: database) else { return nil }
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(database, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        sqlite3_busy_timeout(db, 200)
+        return db
+    }
+
+    /// The session you started: a sub-agent's leads to the one that started it. Any other id is returned as it is.
+    static func topSession(of id: String) -> String {
+        guard let db = open() else { return id }
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, parentQuery, -1, &statement, nil) == SQLITE_OK else { return id }
+        defer { sqlite3_finalize(statement) }
+        var top = id
+        for _ in 0..<10 {   // sub-agents can start their own
+            sqlite3_reset(statement)
+            sqlite3_bind_text(statement, 1, top, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            guard sqlite3_step(statement) == SQLITE_ROW, let parent = sqlite3_column_text(statement, 0) else { break }
+            top = String(cString: parent)
+        }
+        return top
+    }
+
     /// Sessions touched in the last `hours` hours.
     static func recentSessions(hours: Double = 24) -> [Row] {
-        guard FileManager.default.fileExists(atPath: database) else { return [] }
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(database, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [] }
+        guard let db = open() else { return [] }
         defer { sqlite3_close(db) }
-        sqlite3_busy_timeout(db, 200)
 
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else { return [] }

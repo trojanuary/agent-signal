@@ -29,7 +29,7 @@ final class CodexDayTests: ReplayTestCase {
         realHook("UserPromptSubmit", reviewer: "user"); tick()
         realHook("PermissionRequest", reviewer: "user", command: "npm install"); tick()
         expect("app: needsYou (Allow Bash: npm install?)")
-        realHook("PostToolUse", reviewer: "user"); tick()
+        realHook("PostToolUse", reviewer: "user", command: "npm install"); tick()
         expect("app: working")
         realHook("Stop", reviewer: "user"); tick()
         store.unread = []
@@ -77,7 +77,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // You click Deny on the card. Codex reads the "no" and keeps going with something else, then finishes.
     func test_cardStaysWorkingAfterYouDenyACommandUntilCodexStops() {
-        XCTExpectFailure("Known issue 4: Deny shows Finished at once, though the agent goes on")
         codex("UserPromptSubmit", ask: "Deploy"); tick()
         let id = UUID().uuidString
         codex("PermissionRequest", tool: "Bash", input: "npm publish", decision: id); tick()
@@ -95,7 +94,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // One helper asks you something while another keeps running commands in the same session.
     func test_anotherHelpersCommandDoesNotAnswerTheQuestion() {
-        XCTExpectFailure("Known issue 1: A helper agent's step clears another helper's waiting question")
         codex("UserPromptSubmit", ask: "Review everything"); tick()
         codex("PermissionRequest", tool: "Bash", input: "git push", more: ["agent_id": "helper-1"]); tick()
         expect("app: needsYou (Allow Bash: git push?)")
@@ -109,13 +107,12 @@ final class CodexDayTests: ReplayTestCase {
 
     // Two helpers ask at the same time. You allow one on the card; the other one still waits.
     func test_allowingOneHelperStillShowsTheOtherOnesQuestion() {
-        XCTExpectFailure("Known issue 2: When two requests wait, answering one hides the other")
         codex("UserPromptSubmit", ask: "Review everything"); tick()
         codex("PermissionRequest", tool: "Bash", input: "npm install", decision: UUID().uuidString, more: ["agent_id": "helper-1"]); tick()
         codex("PermissionRequest", tool: "Bash", input: "git push", decision: UUID().uuidString, more: ["agent_id": "helper-2"]); tick()
-        expect("app: needsYou (Allow Bash: git push?)")
+        expect("app: needsYou (Allow Bash: npm install?)", because: "the oldest question stays up, so a click on Allow hits the one you read")
         store.answer(card("x1")!, allow: true); tick()
-        expect("app: needsYou (Allow Bash: npm install?)", because: "helper 1 still waits for an answer")
+        expect("app: needsYou (Allow Bash: git push?)", because: "helper 2 still waits for an answer")
     }
 
     // Codex answers you while a helper it started is still busy. The helper ends without a Stop of its own.
@@ -422,7 +419,6 @@ final class CodexDayTests: ReplayTestCase {
 
     // You press Esc in the middle of a turn. That is not news: you did it yourself.
     func test_interruptingATurnYourselfGivesNoFinishedAlert() {
-        XCTExpectFailure("Known issue 79: Pressing Esc in Codex gives a Finished alert")
         codex("SessionStart", more: ["source": "startup"]); tick()
         codex("UserPromptSubmit", ask: "Rewrite the parser"); tick()
         codex("PreToolUse"); tick()

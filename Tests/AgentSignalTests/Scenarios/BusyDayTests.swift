@@ -96,7 +96,6 @@ final class BusyDayTests: ReplayTestCase {
 
     // You rename a card from its menu, which was opened before the agent asked for permission.
     func test_BusyDay03_renameFromAnOpenMenuDoesNotRevertTheQuestion() {
-        XCTExpectFailure("Known issue 6: Renaming a card or saving an account puts its old status and numbers back")
         let allow = "6F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"
         claude("UserPromptSubmit", "s1", folder: "/work/app", ask: "Fix login"); tick()
         expect("app: working")

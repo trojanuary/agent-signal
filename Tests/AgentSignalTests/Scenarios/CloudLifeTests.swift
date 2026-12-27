@@ -51,7 +51,6 @@ final class CloudLifeTests: ReplayTestCase {
     // You are signed in to Codex twice (~/.codex and ~/.codex-work), each with its own cloud tasks.
     // Every refresh brings one list, then the other.
     func test_oneCodexLoginsListDoesNotStopTheOtherLoginsTasks() {
-        XCTExpectFailure("Known issue 9: Two Codex logins stop each other's cloud tasks, with false alerts")
         codexLogin("me@example.com", plan: "pro")
         codexLogin("me@work.example.com", plan: "business", home: ".codex-work")
         let work = Paths.home + "/.codex-work"
@@ -139,7 +138,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // Claude Code runs in your terminal with Remote Control on. You remove its card; Anthropic still lists the copy.
     func test_removedRemoteControlSessionDoesNotReturnAsAnotherComputer() {
-        XCTExpectFailure("Known issue 8: A removed session with Remote Control returns as an \"Another computer\" card")
         var copy = cloud("cse_01abc", .finished, title: "Login bug")
         copy.remoteControl = true
         claude("UserPromptSubmit", ask: "Fix the login bug", pid: getpid())
@@ -193,7 +191,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // AgentSignal first sees a session on this Mac as its cloud copy. You name it. Then its first hook event arrives.
     func test_nameYouGaveTheCloudCopyMovesToTheCardOnThisMac() {
-        XCTExpectFailure("Known issue 49: Remote Control's cleanup hides cards you brought back, and loses a name you gave")
         store.syncCloud([cloud("cse_01abc", .working, title: "web-1f")], agent: .claude, home: claudeHome)
         var c = card("cse_01abc")!; c.title = "Login bug"; c.note = "ask Sam"; store.update(c)
         store.syncCloud([cloud("cse_01abc", .working, title: "web-1f")], agent: .claude, home: claudeHome)
@@ -290,7 +287,6 @@ final class CloudLifeTests: ReplayTestCase {
 
     // The grey card stands for two threads ("2 cloud sessions use this folder"). You remove it. Then the lookup works.
     func test_removedGreyCardDoesNotReturnAsItsOtherThread() {
-        XCTExpectFailure("Known issue 54: Cloud cards you hid, removed or marked return without anything new")
         spaces([("cse_1", "AgentFS"), ("cse_2", "AgentFS")]); store.syncClaudeProjects(); tick()
         XCTAssertEqual(store.sessions.first?.lastReport, "2 cloud sessions use this folder. No names or status on this Mac")
         store.remove(store.sessions[0]); tick(); restart()

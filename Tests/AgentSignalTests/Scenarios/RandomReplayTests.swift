@@ -128,12 +128,7 @@ final class RandomReplayTests: ReplayTestCase {
 
     /// Known issues the random stories leave out (numbers as in TESTS.md). Take one out when it is fixed, and they check it too.
     private static let allKnown: Set<String> = [
-        "agyFinishedBetweenCalls",         // issue 7
-        "restartForgetsPutAway",           // issue 15
-        "putAwayGoesByTheCard",            // issue 16
         "codexAccountGoneAfterRestart",    // issue 37
-        "removedCloudCardNeverReturns",    // issue 77
-        "hiddenProjectIgnoresCloudTurn",   // issue 17
     ]
 
     // MARK: What the random stories found, each reduced to its shortest story
@@ -145,7 +140,6 @@ final class RandomReplayTests: ReplayTestCase {
 
     // You remove a Starting Antigravity card and then use that session after all: the card returns with your request.
     func test_removedStartingAntigravityCardComesBackWithYourRequest() {
-        XCTExpectFailure("Known issue 16: A card put away before its agent was closed or had started ignores your next request")
         agy("SessionStart"); tick()
         store.remove(card("g1")!)
         agy("PreInvocation", ask: "Fix the login bug"); tick()
@@ -154,7 +148,6 @@ final class RandomReplayTests: ReplayTestCase {
 
     // You hide a project whose only card is a Starting Antigravity session, then ask that session something: the project is back.
     func test_hiddenProjectComesBackWithYourFirstAntigravityRequest() {
-        XCTExpectFailure("Known issue 17: A hidden project stays hidden when new work starts in it")
         agy("SessionStart"); tick()
         store.setHidden(store.data.projects[0], true)
         expect()
@@ -178,7 +171,6 @@ final class RandomReplayTests: ReplayTestCase {
 
     // You remove a finished Codex cloud task's card. Later you send the task a follow-up: its card comes back, as a removed terminal session's does.
     func test_removedCloudTaskComesBackWithANewTurn() {
-        XCTExpectFailure("Known issue 77: A removed Codex cloud task never returns, even when you send it a follow-up")
         store.syncCloud([cloud("t1", .finished, minutesAgo: 30)], agent: .codex, home: codexHome)
         expect("t1: finished")
         store.remove(card("t1")!)
@@ -204,7 +196,6 @@ final class RandomReplayTests: ReplayTestCase {
             switch rng.roll([("agent", 55), ("you", 25), ("restart", 7), ("nothing", 4), ("time", realProcesses ? 0 : 9), ("cloud", 14)]) {
             case "agent":
                 appWasClosed = rng.chance(8)
-                if appWasClosed, known.contains("restartForgetsPutAway") { midTurn = [] }
                 for _ in 0..<(rng.chance(25) ? 2 + rng.below(4) : 1) { advance(pickAgent()) }
             case "you": click()
             case "cloud": cloudDoes()
@@ -288,7 +279,7 @@ final class RandomReplayTests: ReplayTestCase {
         default: hook(.agy, name, a.id, folder: a.folder, ask: ask, tool: tool, input: input, pid: pid, terminal: "Apple_Terminal",
                       configDir: Paths.home + "/.gemini", more: more)
         }
-        model(a, did, endsTurn: name == "Stop" || name == "SessionEnd", decision: decision, resolved: resolved)
+        model(a, did, asksPermission: name == "PermissionRequest", endsTurn: name == "Stop" || name == "SessionEnd", decision: decision, resolved: resolved)
     }
 
     /// Claude Code's own file about the session: busy or idle.
@@ -311,6 +302,7 @@ final class RandomReplayTests: ReplayTestCase {
             say("// \(a.id)'s process ends" + (killed ? " (the terminal was closed: no SessionEnd)" : ""))
             stopProcess(pid)
         }
+        if killed { midTurn.remove(a.id) }
         a.phase = .ended
         a.decision = nil; a.answered = nil; a.toolOpen = false
     }
@@ -442,7 +434,7 @@ final class RandomReplayTests: ReplayTestCase {
             case "reviewed":   // Codex's own reviewer answers: nobody is asked
                 send(a, "PermissionRequest", .nothing, tool: "shell", input: "ls", more: ["approvals_reviewer": "auto_review"])
             case "stop": send(a, "Stop", .done); a.phase = .idle; a.turns += 1
-            case "interrupt": send(a, "Interrupt", .done); a.phase = .idle; a.turns += 1; a.toolOpen = false
+            case "interrupt": send(a, "Interrupt", .interrupted); a.phase = .idle; a.turns += 1; a.toolOpen = false
             case "quit": send(a, "SessionEnd", .closed); ends(&a, killed: false)
             default: ends(&a, killed: true)
             }
@@ -460,7 +452,7 @@ final class RandomReplayTests: ReplayTestCase {
                 if let waiting = a.decision, rng.chance(50) { send(a, "PermissionResolved", .nothing, resolved: waiting) }
                 a.decision = nil
             case "deny": a.decision = nil; send(a, "Stop", .done); a.phase = .idle; a.turns += 1
-            case "interrupt": a.decision = nil; send(a, "Interrupt", .done); a.phase = .idle; a.turns += 1; a.toolOpen = false
+            case "interrupt": a.decision = nil; send(a, "Interrupt", .interrupted); a.phase = .idle; a.turns += 1; a.toolOpen = false
             case "hook gives up": send(a, "PermissionResolved", .nothing, resolved: a.decision); a.decision = nil
             default: ends(&a, killed: true)
             }
@@ -485,9 +477,9 @@ final class RandomReplayTests: ReplayTestCase {
             case "tool": send(a, "PreToolUse", .step, tool: "run_command"); a.toolOpen = true
             case "tool done": send(a, "PostToolUse", .step, tool: "run_command"); a.toolOpen = false
             case "next call":
-                send(a, "PostInvocation", known.contains("agyFinishedBetweenCalls") ? .done : .step)
+                send(a, "PostInvocation", .nothing)
                 send(a, "PreInvocation", .asked)
-            case "stop": send(a, "PostInvocation", .done); send(a, "Stop", .done); a.phase = .idle; a.turns += 1
+            case "stop": send(a, "PostInvocation", .nothing); send(a, "Stop", .done); a.phase = .idle; a.turns += 1
             default: ends(&a, killed: true)
             }
         default:
@@ -529,6 +521,7 @@ final class RandomReplayTests: ReplayTestCase {
             store.setStatus(s, status)
             dismiss(s.id)
             guard var c = want[s.id] else { return }
+            c.waiting = nil; c.decision = nil   // and its Allow and Deny buttons go
             set(&c, s.id, status, alert: false)
             want[s.id] = c
         case "rename":
@@ -549,7 +542,7 @@ final class RandomReplayTests: ReplayTestCase {
             store.answer(s, allow: allow)
             guard var c = want[s.id] else { return }
             c.waiting = nil; c.decision = nil
-            set(&c, s.id, allow ? .working : .finished, alert: false)
+            set(&c, s.id, .working, alert: false)
             want[s.id] = c
             if let i = agents.firstIndex(where: { $0.id == s.id && $0.phase == .asking }) { agents[i].answered = allow }
         case "hide project", "remove project", "rename project":
@@ -584,6 +577,7 @@ final class RandomReplayTests: ReplayTestCase {
             say("store.setHidden(card(\"\(s.id)\")!, false)")
             store.setHidden(s, false)
             want[s.id]?.hidden = false
+            if let c = want[s.id] { projects[c.project].hidden = false }
         case "show project":
             let s = rng.pick(hidden)
             guard let project = store.project(s.projectID), project.hidden == true,
@@ -656,9 +650,9 @@ final class RandomReplayTests: ReplayTestCase {
                 if var c = want[t.id], c.status != .stopped { set(&c, t.id, .stopped, alert: true); want[t.id] = c }
                 continue
             }
-            // One you removed comes back when it starts a new turn.
+            // A Codex task you removed comes back when it starts a new turn.
             if removed.contains(t.id) {
-                guard !known.contains("removedCloudCardNeverReturns"), t.turns > removedAtTurn[t.id] ?? 0, t.status == .working else { continue }
+                guard !t.thread, t.turns > removedAtTurn[t.id] ?? 0, t.status == .working else { continue }
                 removed.remove(t.id)
             }
             guard var c = want[t.id] else {
@@ -669,6 +663,7 @@ final class RandomReplayTests: ReplayTestCase {
                     return projects.count - 1
                 }()
                 var c = Card(title: t.title, project: project)
+                if !t.thread || t.status == .working { projects[project].hidden = false }   // new work in it
                 c.cloud = true; c.didWork = true; c.report = t.report; c.turns = t.turns
                 set(&c, t.id, t.status, alert: true)
                 want[t.id] = c
@@ -677,7 +672,7 @@ final class RandomReplayTests: ReplayTestCase {
             if !c.renamed { c.title = t.title }
             if !t.report.isEmpty { c.report = t.report }
             // A new turn is your new request: it shows a project you hid, like a request to any other agent.
-            if t.turns > c.turns, !known.contains("hiddenProjectIgnoresCloudTurn") { projects[c.project].hidden = false }
+            if t.turns > c.turns { projects[c.project].hidden = false }
             c.turns = t.turns
             if let d = c.dismissed {
                 // It stays as you left it until it does something new: another status, or a new note.
@@ -703,17 +698,15 @@ final class RandomReplayTests: ReplayTestCase {
 
     /// Antigravity reports every model call like a new request, so one put away mid-turn stays away until the turn ends.
     private func putAway(_ id: String) {
-        guard let c = want[id], let a = agents.first(where: { $0.id == id && $0.kind == .agy }) else { return }
+        guard let a = agents.first(where: { $0.id == id && $0.kind == .agy }) else { return }
         // The rule goes by the agent: is it in the middle of a turn? The app goes by what the card says.
-        let midTurnNow = known.contains("putAwayGoesByTheCard") ? [.starting, .working, .needsYou].contains(c.status) : a.phase == .working
-        if midTurnNow { midTurn.insert(id) }
+        if a.phase == .working { midTurn.insert(id) }
     }
 
     private func checkedRestart() {
         let before = whatYouSee()
         say("restart()")
         restart()
-        if known.contains("restartForgetsPutAway") { midTurn = [] }
         let after = whatYouSee()
         if before != after { fail("restart() changed what you see: \(before.filter { !after.contains($0) }) became \(after.filter { !before.contains($0) })") }
     }
@@ -728,16 +721,18 @@ final class RandomReplayTests: ReplayTestCase {
 
     // MARK: The model: what each card should show
 
-    private enum Did { case opened, asked, step, question(String), done, failed(String), closed, nothing }
+    private enum Did { case opened, asked, step, question(String), done, interrupted, failed(String), closed, nothing }
 
-    private func model(_ a: Agent, _ did: Did, endsTurn: Bool, decision: String?, resolved: String?) {
+    private func model(_ a: Agent, _ did: Did, asksPermission: Bool, endsTurn: Bool, decision: String?, resolved: String?) {
         var isAsk = false
         if case .asked = did { isAsk = true }
         let newRequest = isAsk && !midTurn.contains(a.id)
         if endsTurn { midTurn.remove(a.id) }
-        // One you removed stays away until you send it something new.
+        // One you removed stays away until you send it something new, or it asks for permission.
         if removed.contains(a.id) {
-            guard newRequest else { return }
+            var asks = false
+            if case .question = did { asks = asksPermission }
+            guard newRequest || asks else { return }
             removed.remove(a.id)
         }
         var c = want[a.id] ?? Card(title: a.folder == Paths.home ? "Home folder" : (a.folder as NSString).lastPathComponent, project: project(for: a.folder))
@@ -749,14 +744,19 @@ final class RandomReplayTests: ReplayTestCase {
         case .asked, .step: new = .working
         case .question(let text): new = .needsYou; waiting = text
         case .failed(let text): new = .needsYou; waiting = text; error = true
-        case .done: new = .finished
+        case .done, .interrupted: new = .finished
         case .closed: new = .stopped
         case .nothing: break
         }
         if let new {
             c.error = error
             if new != .starting, new != .stopped { c.didWork = true }
-            if new != c.status || waiting != c.waiting { c.waiting = waiting; set(&c, a.id, new, alert: true) }
+            if new != c.status || waiting != c.waiting {
+                var alert = true
+                if case .interrupted = did { alert = false }   // you pressed Esc yourself
+                c.waiting = waiting
+                set(&c, a.id, new, alert: alert)
+            }
             c.decision = nil
         }
         if case .question = did { c.decision = decision }
@@ -774,7 +774,7 @@ final class RandomReplayTests: ReplayTestCase {
         if status == .needsYou { c.hidden = false; projects[c.project].hidden = false }
         // Opened and closed without asking anything: hidden.
         if status == .stopped, !c.didWork { c.hidden = true; return }
-        let stoppedWorking = (old == .working || old == .starting) && (status == .finished || status == .stopped)
+        let stoppedWorking = (old == .working || old == .starting) && (status == .finished || status == .stopped) || old == .needsYou && status == .finished
         if alert, !c.hidden, !projects[c.project].hidden, status == .needsYou || stoppedWorking { alerts.insert(id) }
     }
 

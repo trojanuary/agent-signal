@@ -49,7 +49,7 @@ final class StatusTests: AgentSignalTestCase {
         XCTAssertEqual(status(.agy, "SessionStart"), .starting)
         XCTAssertEqual(status(.agy, "PreInvocation"), .working)
         XCTAssertEqual(status(.agy, "PreToolUse"), .working)
-        XCTAssertEqual(status(.agy, "PostInvocation"), .finished)
+        XCTAssertNil(status(.agy, "PostInvocation"), "only one model call of the turn is over")
         XCTAssertEqual(status(.agy, "Stop"), .finished)
     }
 
