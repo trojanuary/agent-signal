@@ -144,7 +144,7 @@ Some sessions are found by reading what other apps keep on disk, or by asking on
 | Claude desktop app (Code tab, SSH, older Cowork) | Its local session record files |
 | Claude cloud sessions and project threads | `Online.swift`, optional |
 | Codex app chats | Codex's `state_*.sqlite` |
-| Codex cloud tasks | Codex's own `codex cloud list --json`, optional |
+| Codex cloud sessions | `Online.swift`, off by default: the list, then a 3-second listen to each running one, since the list doesn't say which wait for you. With a Codex older than 0.175 and the switch off, `codex cloud list --json` |
 | opencode | opencode's SQLite database |
 
 These formats are not promised to stay stable, which is why `scripts/test-live.sh` exists: it

@@ -1091,14 +1091,22 @@ final class Store {
         Online.fetchClaudeCloudSessions(now: now) { [weak self] in self?.syncCloud($0, agent: .claude, home: Paths.home + "/.claude") }
         fetchProjectThreads(now: now)
         for home in codexHomes {
-            Online.fetchCodexCloudTasks(home: home, now: now) { [weak self] tasks, signInNeeded in
+            let done: @MainActor ([Online.CloudSession]?, Bool) -> Void = { [weak self] tasks, signInNeeded in
                 guard let self else { return }
                 if signInNeeded, !self.signInNeeded.contains(home) { self.signInNeeded.insert(home) }
                 else if !signInNeeded, tasks != nil {
                     if self.signInNeeded.contains(home) { self.signInNeeded.remove(home) }
                     self.forgetHidden("login \(home)")   // also when AgentSignal was closed while you signed in
                 }
-                if let tasks { self.syncCloud(tasks, agent: .codex, home: home) }
+                // One that runs on this Mac has its own card.
+                let local = Set(self.data.sessions.filter { $0.runsIn != .cloud }.map(\.id))
+                if let tasks { self.syncCloud(tasks.filter { !local.contains($0.id) }, agent: .codex, home: home) }
+            }
+            if UserDefaults.standard.bool(forKey: "codexCloudSessions") {
+                let waiting = Set(data.sessions.filter { $0.runsIn == .cloud && $0.status == .needsYou }.map(\.id))
+                Online.fetchCodexCloudSessions(home: home, waiting: waiting, now: now, done: done)
+            } else {
+                Online.fetchCodexCloudTasks(home: home, now: now, done: done)   // finds nothing with Codex 0.175 and later
             }
         }
     }

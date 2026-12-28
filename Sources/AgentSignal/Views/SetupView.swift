@@ -217,7 +217,7 @@ struct SetupView: View {
             .font(.callout).foregroundStyle(Theme.secondaryText)
         ForEach(UsageAccess.agents, id: \.self) { UsageAccessRow(agent: $0) }
         consent($cloudSessions, "Cloud sessions",
-                "Every 2 minutes, lists your Claude Code sessions on the web and your Codex cloud tasks. Same small account risk as live Claude usage.")
+                "Every 2 minutes, lists your Claude Code sessions on the web. Same small account risk as live Claude usage. Codex cloud sessions have their own switch in Settings.")
             .onChange(of: cloudSessions) { _, on in if on { store.fetchCloudSessions(now: true) } }
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {

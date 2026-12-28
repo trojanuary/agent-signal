@@ -35,9 +35,11 @@ enum LiveCheck {
                     finish(!windows.isEmpty, "\(windows.count) usage windows, plan \(Store.prettyPlan(plan))")
                 })
             }
-            wait("Codex cloud tasks, \(name)") { finish in
-                Online.fetchCodexCloudTasks(home: home, now: true) { tasks, signInNeeded in
-                    finish(tasks != nil, tasks.map { "\($0.count) tasks" } ?? (signInNeeded ? "login expired" : "no answer"))
+            wait("Codex cloud sessions, \(name)") { finish in
+                Online.fetchCodexCloudSessions(home: home, waiting: [], now: true) { sessions, signInNeeded in
+                    let count = { (status: SessionStatus) in sessions?.filter { $0.status == status }.count ?? 0 }
+                    finish(sessions != nil, sessions == nil ? (signInNeeded ? "login refused" : "no answer")
+                           : "\(sessions!.count) sessions, \(count(.working)) working, \(count(.needsYou)) waiting for you")
                 }
             }
         }

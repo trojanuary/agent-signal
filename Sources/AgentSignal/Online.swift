@@ -1,7 +1,8 @@
 import Foundation
 
 /// Everything AgentSignal sends over the network is in this file, and a test fails if networking
-/// appears anywhere else. Each request is a read-only GET. The ones to Anthropic and Codex are made
+/// appears anywhere else. Each request only reads: all are GETs, except the one that listens to a Codex
+/// cloud session, which has to be a POST. The ones to Anthropic and Codex are made
 /// the same way the agent's own app or CLI makes them, with the login that app already has. The one
 /// to GitHub has no login:
 ///
@@ -13,7 +14,11 @@ import Foundation
 ///     codex app-server  (account/rateLimits/read)      Codex limits, asked through Codex's own
 ///                                                      app server, the way the Codex app asks
 ///     codex cloud list --json                          Codex cloud tasks, asked through Codex's own
-///                                                      CLI, so AgentSignal never reads Codex's login
+///                                                      CLI. Codex 0.175 and later no longer have it
+///     GET  https://codex-cloud-backend.chatgpt.com/v1/threads            Codex cloud sessions, and
+///     POST https://codex-cloud-backend.chatgpt.com/…ThreadService/Attach  whether one is waiting for you.
+///                                                      Only if you turn on "Codex cloud sessions" (off by
+///                                                      default): these two send Codex's login to OpenAI
 ///
 /// - The Claude Code login is read from the macOS keychain item "Claude Code-credentials" (or
 ///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
@@ -21,7 +26,8 @@ import Foundation
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
 ///   "too many requests" answer each request waits an hour.
-/// - On/off switches: Settings → "Live Claude usage", "Cloud sessions" and "Check for updates".
+/// - The Codex login is read from ~/.codex/auth.json in the same way, only for the two requests above.
+/// - On/off switches: Settings → "Live Claude usage", "Cloud sessions", "Codex cloud sessions" and "Check for updates".
 /// - Account risk: Anthropic's policy says a Pro/Max login shouldn't be used by other tools.
 ///   See docs/privacy.md ("Going online: exactly what it does").
 enum Online {
@@ -32,11 +38,12 @@ enum Online {
     static let claudeSessionsURL = URL(string: "https://api.anthropic.com/v1/code/sessions?limit=50")!
     static let claudeSessionURL = "https://api.anthropic.com/v1/code/sessions/"
 
-    /// The web page of a cloud session, for "Open".
+    /// Where a cloud session opens: its web page, or the Codex app.
     static func webPage(of session: Session) -> URL? {
         switch session.agent {
         case .claude: URL(string: "https://claude.ai/code/\(session.id)")
-        case .codex: URL(string: "https://chatgpt.com/codex/tasks/\(session.id)")
+        case .codex where session.id.hasPrefix("task_"): URL(string: "https://chatgpt.com/codex/tasks/\(session.id)")
+        case .codex: URL(string: "codex://threads/\(session.id)")   // opens in the Codex app, where you can answer it
         default: nil
         }
     }
@@ -267,6 +274,122 @@ enum Online {
             return CloudSession(id: id, title: item["title"] as? String ?? "", repo: repo, status: status,
                                 created: date(item["created_at"]) ?? last, lastActivity: last)
         }
+    }
+
+    // MARK: Codex cloud sessions (off until you turn on "Codex cloud sessions" in Settings)
+
+    static let codexThreadsURL = URL(string: "https://codex-cloud-backend.chatgpt.com/v1/threads?limit=100")!
+    static let codexListenURL = URL(string: "https://codex-cloud-backend.chatgpt.com/oaiproto.codex_app_server_backend.ThreadService/Attach")!
+
+    /// Lists one Codex login's cloud sessions, as the Codex app does. The list calls a session that waits for
+    /// your approval "active", like one that is working, so each active one is also listened to for a moment.
+    /// `waiting` are the sessions that waited for you at the last look: they still do if listening fails.
+    /// `done` gets the sessions, or nil and whether OpenAI refused the login.
+    @MainActor
+    static func fetchCodexCloudSessions(home: String, waiting: Set<String>, now: Bool = false,
+                                        done: @escaping @MainActor ([CloudSession]?, _ signInNeeded: Bool) -> Void) {
+        let name = "codexThreads " + home
+        guard tooSoon(name, every: now ? 30 : 2 * 60) == false, let login = codexLogin(home: home) else { return }
+        get(codexRequest(codexThreadsURL, login: login), name: name) { json, status in
+            guard let json else { return done(nil, status == 401) }
+            let sessions = parseCodexCloudSessions(json)
+            Task { @MainActor in
+                let asking = await withTaskGroup(of: String?.self) { group in
+                    for id in sessions.filter({ $0.status == .working }).map(\.id) {
+                        group.addTask { await codexIsWaiting(id, login: login) ?? waiting.contains(id) ? id : nil }
+                    }
+                    return await group.reduce(into: Set<String>()) { if let id = $1 { $0.insert(id) } }
+                }
+                done(sessions.map { session in
+                    guard asking.contains(session.id) else { return session }
+                    var session = session
+                    session.status = .needsYou
+                    session.lastActivity = Date()   // the list's own time is from before it asked
+                    return session
+                }, false)
+            }
+        }
+    }
+
+    /// Reads the list. Active = working, idle = finished (stopped after 2 quiet hours), error = stopped.
+    static func parseCodexCloudSessions(_ json: Any, now: Date = Date()) -> [CloudSession] {
+        let threads = (json as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return threads.compactMap { thread in
+            guard let id = thread["id"] as? String, !(thread["parentThreadId"] is String) else { return nil }   // not its sub-agents
+            let last = date(thread["updatedAt"]) ?? now
+            let status: SessionStatus = switch (thread["status"] as? [String: Any])?["type"] as? String {
+                case "active": .working
+                case "systemError": .stopped
+                default: now.timeIntervalSince(last) > 2 * 3600 ? .stopped : .finished
+            }
+            // Most have no name; the preview is the start of your first message.
+            let preview = (thread["preview"] as? String ?? "").split(separator: "\n").first.map { String($0.prefix(80)) }
+            let origin = (thread["gitInfo"] as? [String: Any])?["originUrl"] as? String
+            return CloudSession(id: id, title: thread["name"] as? String ?? preview ?? "", repo: origin.flatMap(GitRepo.ownerAndName) ?? "",
+                                status: status, created: date(thread["createdAt"]) ?? last, lastActivity: last)
+        }
+    }
+
+    /// Whether a session is waiting for your answer: OpenAI sends the open question as soon as you connect.
+    /// This connects for 3 seconds and only listens. It can't answer, and hanging up doesn't disturb the session.
+    /// What arrives is dropped; only its kind is looked at. nil when it couldn't connect.
+    ///
+    /// It is a gRPC call. Each message has 5 bytes in front (a flag and its length). A message that starts
+    /// with 0x12 is a question for you, one that starts with 0x0A is news about the session's work.
+    @MainActor
+    private static func codexIsWaiting(_ id: String, login: CodexLogin) async -> Bool? {
+        var request = codexRequest(codexListenURL, login: login)
+        request.httpMethod = "POST"   // gRPC only knows POST; the body just names the session
+        request.setValue("application/grpc", forHTTPHeaderField: "Content-Type")
+        request.setValue("trailers", forHTTPHeaderField: "TE")
+        let body = [0x0A, UInt8(id.utf8.count)] + Array(id.utf8)
+        request.httpBody = Data([0, 0, 0, 0, UInt8(body.count)] + body)
+
+        guard let (bytes, response) = try? await session.bytes(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.value(forHTTPHeaderField: "grpc-status") ?? "0" == "0" else { return nil }
+        let hangUp = Task { try? await Task.sleep(for: .seconds(3)); bytes.task.cancel() }
+        defer { hangUp.cancel(); bytes.task.cancel() }
+        do {
+            var header: [UInt8] = [], left = 0
+            for try await byte in bytes {
+                if left > 0 { left -= 1; continue }   // the rest of a message
+                header.append(byte)
+                guard header.count == 6 else { continue }
+                if byte == 0x12 { return true }
+                left = header[1...4].reduce(0) { $0 << 8 | Int($1) } - 1
+                header = []
+            }
+            return nil   // they hung up first
+        } catch {
+            return (error as? URLError)?.code == .cancelled ? false : nil
+        }
+    }
+
+    private static func codexRequest(_ url: URL, login: CodexLogin) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("Bearer \(login.token)", forHTTPHeaderField: "Authorization")
+        request.setValue(login.account, forHTTPHeaderField: "Chatgpt-Account-Id")
+        request.setValue("codex", forHTTPHeaderField: "X-Openai-Product-Sku")
+        return request
+    }
+
+    private struct CodexLogin { var token, account: String }
+
+    /// Codex's access token, read for each request and never saved. nil when it has expired: Codex renews it
+    /// the next time it runs, and AgentSignal never does that itself.
+    private static func codexLogin(home: String) -> CodexLogin? {
+        guard let raw = FileManager.default.contents(atPath: home + "/auth.json"),
+              let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+              let tokens = json["tokens"] as? [String: Any],
+              let token = tokens["access_token"] as? String, let account = tokens["account_id"] as? String else { return nil }
+        // The token is a JWT: its middle part says when it expires.
+        var claims = token.split(separator: ".").dropFirst().first.map(String.init) ?? ""
+        claims = claims.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        claims += String(repeating: "=", count: (4 - claims.count % 4) % 4)
+        if let data = Data(base64Encoded: claims), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let expires = date(json["exp"]), expires < Date() { return nil }
+        return CodexLogin(token: token, account: account)
     }
 
     // MARK: Codex limits

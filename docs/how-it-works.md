@@ -68,7 +68,7 @@ can't reach. It only **reads** these; it never changes them.
   AgentSignal reads the time and session id of those lines, from the end of the log, so the grey
   card can say when its cloud sessions were last active here.
 - **opencode:** its local session list, as a fallback when the plugin isn't installed.
-- **Cloud sessions:** your Claude Code cloud sessions and Codex cloud tasks. These are online
+- **Cloud sessions:** your Claude Code cloud sessions and, if you turn it on, your Codex ones. These are online
   checks; see the next sections.
 
 A few things that may surprise you:
@@ -120,7 +120,7 @@ AgentSignal only knows what the agents tell it or leave on your Mac. Here is whe
 | **Antigravity agents running remotely** | Nothing | Reaching them would mean using Antigravity's login or its local server, which AgentSignal never does (see [Antigravity safety](privacy.md#antigravity-safety)). |
 | **Agents on another computer** (SSH, Parsec), except Claude app SSH sessions | Nothing, unless you add it by hand. Claude Code there with **Remote Control** on does show up, as "Another computer" (Anthropic's list doesn't say which one), in its repo's project | Hooks only run on the machine the agent runs on. Use **+ New → Track a session by hand**. |
 | **Sessions started before you clicked Install**, or with hooks removed | Nothing until the next event | Status comes from each agent's hooks. |
-| **Claude and Codex cloud sessions** | Status up to 2 minutes late; only the last 24 hours | They're checked every 2 minutes, and only while **Cloud sessions** is on. |
+| **Claude and Codex cloud sessions** | Status up to 2 minutes late; only the last 24 hours | They're checked every 2 minutes, and only while **Cloud sessions** is on (for Codex, also **Codex cloud sessions**). |
 | **An agent that ends without saying so** (crash, closed window, killed process) | May stay **Working** | AgentSignal never changes a status just because time passed. Terminal sessions are marked Stopped when their process is gone (or its number now belongs to a newer program); otherwise click the card and use **Mark as…**. |
 | **Antigravity usage** | Gemini models only, updated when you click ↻ | AgentSignal never asks Google itself; it reads what agy reports. |
 | **Claude limits on free plans**, and token counts per session | Nothing | Free plans have no limits to show (Team and Enterprise seats haven't been tested); per-session token counts aren't built yet. |

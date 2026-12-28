@@ -115,7 +115,7 @@ No sign-up, no AgentSignal server, no analytics. Your data stays in one file on 
 | **Codex** CLI and app | ✓ | ✓ | The exact tab or chat |
 | **opencode** CLI and app | ✓ | (no plan limits) | The app or its web page |
 | **Antigravity** app and agy CLI | ✓ | Gemini models, when you click ↻ | The app |
-| Claude Code and Codex **cloud sessions** | ✓ (checked every 2 min) | | The session's web page |
+| Claude Code and Codex **cloud sessions** | ✓ (checked every 2 min; for Codex, turn it on in Settings) | | The session's web page, or the Codex app |
 
 **Not covered:** chats in claude.ai or the Claude app (only its Code tab), Cursor's and VS Code's
 own agents, agents on other computers over SSH (you can [track those by hand](docs/guide.md#starting-and-tracking-sessions)),
@@ -128,7 +128,7 @@ Each Mac's AgentSignal shows what that Mac can see. Nothing is synced between Ma
 | | Shows on |
 | --- | --- |
 | Sessions running on a Mac (terminal, Claude app Code tab, Codex, opencode, Antigravity) | That Mac only |
-| Claude Code on the web and Codex cloud tasks | Every Mac signed in to the account |
+| Claude Code on the web and Codex cloud sessions | Every Mac signed in to the account |
 | Claude Code with **Remote Control** on, running on another computer | Every Mac signed in to the account, as "Another computer" |
 | **claude.ai project threads** | Only a Mac where the thread was given a folder. Anthropic's session list leaves project threads out, so AgentSignal only finds the ones the Claude app noted on that Mac |
 | A claude.ai project's own chat | Nowhere |
@@ -142,7 +142,7 @@ So on a new Mac, a project's threads appear only once one of them works in a fol
 | --- | --- |
 | **Reads** | Events from the agents' own hooks, and the session records the agents keep on your Mac (titles, folders, status). For the live Claude checks, your Claude Code login from the keychain, at the moment of each request. |
 | **Writes** | Only when you click **Install**: AgentSignal's entries in each agent's hooks file, after backing it up. **Remove** takes them out again. Its own data goes in `~/Library/Application Support/AgentSignal`. |
-| **Sends** | Six read-only checks: Claude limits and cloud sessions to Anthropic, Codex limits and cloud tasks through Codex's own program, and GitHub for a newer AgentSignal. They're **on by default**, and each has a switch in Settings. Nothing goes anywhere else. |
+| **Sends** | Read-only checks: Claude limits and cloud sessions to Anthropic, Codex limits through Codex's own program, and GitHub for a newer AgentSignal. They're **on by default**, and each has a switch in Settings. Codex cloud sessions, which need your Codex login sent to OpenAI, are **off** until you turn them on. Nothing goes anywhere else. |
 
 Details, including the account risk of the live Claude checks: [Privacy and safety](docs/privacy.md).
 

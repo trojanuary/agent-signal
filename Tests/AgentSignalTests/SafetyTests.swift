@@ -46,11 +46,15 @@ final class SafetyTests: AgentSignalTestCase {
         XCTAssertEqual(Set(found), ["https://api.anthropic.com/api/oauth/usage", "https://api.anthropic.com/v1/code/sessions?limit=50",
                                     "https://api.anthropic.com/v1/code/sessions/",
                                     "https://api.github.com/repos/trojanuary/agent-signal/releases/latest",
+                                    "https://codex-cloud-backend.chatgpt.com/v1/threads?limit=100",
+                                    "https://codex-cloud-backend.chatgpt.com/oaiproto.codex_app_server_backend.ThreadService/Attach",
                                     "https://claude.ai/code/\\(session.id)", "https://chatgpt.com/codex/tasks/\\(session.id)"],
                        "the last two are web pages opened in your browser, not requests")
-        XCTAssertFalse(text.contains("auth.json"), "Codex's login is never read; its own CLI asks for cloud tasks")
+        let store = sources["Store.swift"] ?? ""
+        XCTAssertEqual(store.components(separatedBy: "Online.fetchCodexCloudSessions").count, 2, "Codex's login is read from one place…")
+        XCTAssertTrue(store.contains(#"if UserDefaults.standard.bool(forKey: "codexCloudSessions") {"#), "…and only once you turned it on (off by default)")
         XCTAssertTrue(text.contains(#"["cloud", "list", "--json""#), "the only Codex command is the read-only list")
-        XCTAssertFalse(text.contains("httpMethod"), "only plain GET requests")
+        XCTAssertEqual(text.components(separatedBy: "httpMethod").count, 2, "only plain GET requests, except listening to a Codex cloud session")
         // Reading the date the sign-in ends (refreshTokenExpiresAt) is fine; using the refresh token is not.
         let withoutEndDate = text.replacingOccurrences(of: "refreshTokenExpiresAt", with: "")
         XCTAssertFalse(withoutEndDate.contains("refresh_token") || withoutEndDate.contains("refreshToken"), "never refreshes the login")
