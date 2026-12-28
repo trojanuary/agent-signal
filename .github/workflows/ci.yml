@@ -16,17 +16,41 @@ permissions:
   contents: read
 
 jobs:
+  # Runs on Linux, which starts right away. Changes that only touch docs stop here and never wait for a Mac.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      needs-mac: ${{ steps.changes.outputs.needs-mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for secrets and personal data
+        run: scripts/check-leaks.sh
+
+      - name: See if anything besides docs changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          files=$(git diff --name-only "$BASE" HEAD)
+          echo "$files"
+          if grep -qvE '^docs/|\.md$' <<<"$files"; then echo "needs-mac=true" >> "$GITHUB_OUTPUT"; fi
+
+  # Intel Macs have their own queue. GitHub is so short of Apple silicon ones (macos-26) that many
+  # runs there never start. The Release workflow still runs every test on Apple silicon.
   test:
-    runs-on: macos-26
+    needs: check
+    if: needs.check.outputs.needs-mac == 'true'
+    runs-on: macos-26-intel
     env:
       AGENTSIGNAL_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Check for secrets and personal data
-        run: scripts/check-leaks.sh
 
       - name: Build
         run: swift build
@@ -53,6 +77,8 @@ jobs:
           python-version: "3.12"
 
       - name: Build the app and DMG
+        env:
+          ARCH: arm64   # what releases ship, so the DMG below runs on Apple silicon
         run: |
           pip install dmgbuild==2.0.0
           scripts/build-app.sh
