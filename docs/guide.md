@@ -238,15 +238,14 @@ Where the numbers come from:
 
 Claude Code and Codex sign in with a token that runs out: Claude Code's after a few hours, Codex's after some
 days. Only the program itself renews it, when it runs. If you've only used the Claude app for a while, for example,
-Claude's card says *"Limits and cloud sessions update again the next time Claude Code runs in Terminal, or with a hard refresh"*, and ↻ can't help.
+Claude's card says *"Limits and cloud sessions update again the next time Claude Code runs in Terminal, or hold ↻ for a hard refresh"*, and ↻ can't help.
 
-<p align="center"><img src="images/hard-refresh.png" width="480" alt="The menu of the Claude card's refresh button, open on Hard refresh, with what it does under it"></p>
+<p align="center"><img src="images/hard-refresh.png" width="480" alt="The menu of the Claude card's refresh button, open on Hard refresh (run empty claude once in the background)"></p>
 
-Any of these starts one:
+Either of these starts one:
 
 - **Hold ↻** on a card, move to **Hard refresh** and let go. Or **right-click ↻** and click it.
 - The ↻ above the cards, or the arrow beside **Refresh** in the main window, does it for Claude and Codex together.
-- **Hard refresh** on Claude's card, a button that shows while the card is waiting for a login.
 
 What it runs, in the background and without a Terminal window:
 

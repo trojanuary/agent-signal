@@ -519,20 +519,15 @@ struct UsageCard: View {
             }
             if account.agent == .claude, account.configDir == Paths.home + "/.claude" {
                 if store.claudeSignInExpired {
-                    Label("Claude Code's sign-in has expired, so these numbers can't update. Do a hard refresh, or run claude once in Terminal and click ↻.",
+                    Label("Claude Code's sign-in has expired, so these numbers can't update. Hold ↻ for a hard refresh, or run claude once in Terminal and click ↻.",
                           systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if store.claudeUsagePaused || store.claudeCloudPaused {
                     let waiting = !store.claudeCloudPaused ? "Limits" : !store.claudeUsagePaused ? "Cloud sessions" : "Limits and cloud sessions"
-                    Text("\(waiting) update again the next time Claude Code runs in Terminal, or with a hard refresh.")
+                    Text("\(waiting) update again the next time Claude Code runs in Terminal, or hold ↻ for a hard refresh.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if store.claudeSignInExpired || store.claudeUsagePaused || store.claudeCloudPaused {
-                    Button("Hard refresh") { store.hardRefresh(.claude) }.controlSize(.small)
-                        .disabled(store.refreshing.contains(.claude))
-                        .help(RefreshButton.hardRefreshHelp(.claude))
                 }
             }
             if let problem = store.hardRefreshProblems[account.configDir] {
@@ -668,35 +663,26 @@ struct RefreshButton: View {
             } else {
                 Menu { HardRefreshItem(agent: agent) } label: { icon } primaryAction: { store.refreshUsageNow(agent) }
                     .menuStyle(.button).menuIndicator(.hidden).fixedSize()
-                    .contextMenu { HardRefreshItem(agent: agent, oneLine: true) }
+                    .contextMenu { HardRefreshItem(agent: agent) }
                     .help("Refresh \(agent?.displayName ?? "all") usage now. Hold or right-click for a hard refresh")
             }
         }
         .buttonStyle(.plain).foregroundStyle(spinning ? Theme.text : Theme.secondaryText)
         .disabled(spinning)
     }
-
-    /// What a hard refresh is about to do.
-    static func hardRefreshHelp(_ agent: AgentKind?) -> String {
-        let who = switch agent {
-            case .claude: "Runs Claude Code once in the background so it renews its login"
-            case .codex: "Runs Codex once in the background so it renews its login"
-            default: "Runs Claude Code and Codex once in the background so they renew their logins"
-        }
-        return who + ", then checks again. Sends no message and uses none of your limits."
-    }
 }
 
-/// "Hard refresh" in the menu of a refresh button, with what it does under it.
+/// "Hard refresh" in the menu of a refresh button, saying what it runs.
 struct HardRefreshItem: View {
     @Environment(Store.self) private var store
     var agent: AgentKind? = nil
-    var oneLine = false   // right-click menus don't show a second line
     var body: some View {
-        Button { store.hardRefresh(agent) } label: {
-            Text(oneLine ? "Hard refresh: renew the login, then check again" : "Hard refresh")
-            Text(RefreshButton.hardRefreshHelp(agent))
+        let command = switch agent {
+            case .claude: "claude"
+            case .codex: "codex"
+            default: "claude and codex"
         }
+        Button("Hard refresh (run empty \(command) once in the background)") { store.hardRefresh(agent) }
     }
 }
 

@@ -374,7 +374,7 @@ struct MainWindow: View {
                     Label(!store.refreshing.isEmpty ? "Refreshing…" : "Refresh", systemImage: "arrow.clockwise")
                 } primaryAction: { store.refreshUsageNow() }
                     .menuStyle(.button).fixedSize()
-                    .contextMenu { HardRefreshItem(oneLine: true) }
+                    .contextMenu { HardRefreshItem() }
                     .help("Read Codex's logs again and ask for your latest Claude limits. Hold or right-click for a hard refresh")
             }
             if usageOpen {

@@ -73,7 +73,7 @@ final class SafetyTests: AgentSignalTestCase {
             XCTAssertTrue(hardRefresh.contains("Online." + renew), "that place is hardRefresh")
         }
         for (file, text) in sources where text.replacingOccurrences(of: "func hardRefresh(", with: "").contains("hardRefresh(") {
-            XCTAssertEqual(file, "Cards.swift", "which only the hard refresh buttons call, never a timer")
+            XCTAssertEqual(file, "Cards.swift", "which only the hard refresh menu item calls, never a timer")
         }
     }
 
