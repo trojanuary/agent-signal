@@ -203,7 +203,8 @@ the real Codex CLI.
 | Test | Checks | Result |
 | --- | --- | --- |
 | L01 | Live Claude usage: the fake login is sent as a plain GET to api.anthropic.com, the windows show on the account, and 91% shows in Attention. | ✅ |
-| L02 | An old Claude access token sends nothing at all; the card says it waits for Claude Code, and Attention stays quiet. | ✅ |
+| L02 | An old Claude access token sends nothing at all; the card says limits and cloud sessions wait for Claude Code, and Attention stays quiet. `AgentSignal check` names the old token instead of waiting for an answer. | ⏳ |
+| L15 | Once Claude Code renews its token, cloud sessions are asked for again and the note on the card goes away. | ⏳ |
 | L03 | Claude cloud sessions: the organization comes from `~/.claude.json`, the session shows on Cloud in a project named after its repo, and it stops when it leaves the list. | ✅ |
 | L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the grey card is hidden, and leaving the list doesn't stop it. | ⏳ |
 | L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |

@@ -123,9 +123,11 @@ enum Online {
     }
 
     /// Fetches your recent cloud sessions (the Code tab's list). Does nothing if it's too soon.
+    /// `paused` runs when Claude Code's access token is old, as in fetchClaudeUsage.
     @MainActor
-    static func fetchClaudeCloudSessions(now: Bool = false, done: @escaping @MainActor ([CloudSession]) -> Void) {
-        guard tooSoon("claudeCloud", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
+    static func fetchClaudeCloudSessions(now: Bool = false, paused: @MainActor () -> Void = {}, done: @escaping @MainActor ([CloudSession]) -> Void) {
+        guard tooSoon("claudeCloud", every: now ? 30 : 2 * 60) == false else { return }
+        guard let token = accessToken() else { if claudeTokenIsOld { paused() }; return }
         get(claudeRequest(claudeSessionsURL, token: token), name: "claudeCloud") { json, _ in
             if let json { done(parseClaudeCloudSessions(json)) }
         }
@@ -589,6 +591,13 @@ enum Online {
             return nil
         }
         return token
+    }
+
+    /// Why nothing can be asked with Claude Code's login right now, or nil if it can (for LiveCheck).
+    @MainActor static func claudeLoginProblem() -> String? {
+        if accessToken() != nil { return nil }
+        return claudeTokenIsOld ? "not asked: Claude Code's access token has expired. Run claude once in Terminal to renew it"
+            : "not asked: no Claude Code login found"
     }
 
     /// When Claude Code's sign-in itself ends and `claude auth login` is needed. This is the refresh
