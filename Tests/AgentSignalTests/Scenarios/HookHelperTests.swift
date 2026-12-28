@@ -316,7 +316,7 @@ final class HookHelperTests: ReplayTestCase {
 
     // Story: an Antigravity session from its status line to finished. The email in the status line never reaches the queue.
     func test_antigravitySessionFromItsStatusLineToFinished() {
-        let statusLine = #"{"quota":{"gemini-5h":{"remaining_fraction":0.4,"reset_time":"2026-12-27T18:00:00Z"}},"plan_tier":"ultra","email":"private@example.com"}"#
+        let statusLine = #"{"quota":{"gemini-5h":{"remaining_fraction":0.4,"reset_time":"\#(isoTime(in: 3600))"}},"plan_tier":"ultra","email":"private@example.com"}"#
         let result = runBinary(["statusline", "agy"], stdin: statusLine)
         XCTAssertEqual(result.code, 0)
         XCTAssertEqual(result.output, "")

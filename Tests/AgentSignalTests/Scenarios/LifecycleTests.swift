@@ -457,7 +457,7 @@ final class LifecycleTests: ReplayTestCase {
     // A data.json from an early version: a machine name with a number, two "Unsorted" projects, sessions
     // without titles, a Codex account from before workspaces. It goes through three launches, then an event.
     func test_dataFromAnEarlyVersionSettlesOnTheFirstLaunchAndThenStaysTheSame() throws {
-        let day = "2026-12-20T10:00:00Z"
+        let day = ISO8601DateFormatter().string(from: Date() - 7 * 86400)
         func session(_ id: String, _ agent: String, _ project: String, _ account: String, folder: String, title: String, status: String) -> String {
             #"{"id":"\#(id)","agent":"\#(agent)","projectID":"\#(project)","accountID":"\#(account)","machine":"MacBook Pro (38)","folder":"\#(folder)","title":"\#(title)","runsIn":"terminal","status":"\#(status)","statusSince":"\#(day)","lastActivity":"\#(day)","started":"\#(day)","note":""}"#
         }

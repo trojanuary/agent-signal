@@ -218,8 +218,8 @@ final class FakeLoginTests: AgentSignalTestCase {
         TestEnv.write(#"""
             #!/bin/bash
             echo "$*" >> "$(dirname "$0")/agy-calls.log"
-            printf 'Gemini Models\tWeekly Limit Remaining\t70%%\t2030-12-13T17:56:22Z\n'
-            printf 'Gemini Models\tFive Hour Limit Remaining\t100%%\t2030-12-06T22:56:22Z\n'
+            printf 'Gemini Models\tWeekly Limit Remaining\t70%%\t\#(ISO8601DateFormatter().string(from: Date() + 6 * 86400))\n'
+            printf 'Gemini Models\tFive Hour Limit Remaining\t100%%\t\#(ISO8601DateFormatter().string(from: Date() + 5 * 3600))\n'
             printf 'Claude and GPT models\tWeekly Limit Remaining\t10%%\t1970-01-01T00:00:00Z\n'
             """#, to: path)
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
@@ -246,8 +246,8 @@ final class FakeLoginTests: AgentSignalTestCase {
     func test_L08_agyUsageInTerminalLayoutIsReadToo() {
         let text = """
             Quota:
-            Gemini Models          Weekly Limit Remaining     70%  2030-12-13 08:52 PST
-            Gemini Models          Five Hour Limit Remaining  100%  2030-12-06 13:52 PST
+            Gemini Models          Weekly Limit Remaining     70%  \(localTime(in: 6 * 86400, "yyyy-MM-dd HH:mm")) PST
+            Gemini Models          Five Hour Limit Remaining  100%  \(localTime(in: 5 * 3600, "yyyy-MM-dd HH:mm")) PST
             Claude and GPT models  Weekly Limit Remaining     10%  1969-12-31 16:00 PST
             """
         let windows = Online.parseAgyUsage(text)
