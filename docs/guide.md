@@ -214,6 +214,11 @@ Attention opens this tab on that card.
 - **Codex** gets one card per workspace, because one Codex login can switch between Personal and
   Business, and each has its own limits. The small label next to the name (Pro, Business) is
   the plan. Changing plans updates the card; it doesn't add another one.
+- **Codex Personal and Business at the same time:** a Codex login folder is signed in to one workspace at a time, and
+  only that one's limits and cloud sessions can update. The other card says so. To follow both, give the other one a
+  folder of its own: click **Copy** on its card, paste the command into Terminal, and pick that account when the
+  browser asks. For Personal it is `mkdir -p ~/.codex-personal && CODEX_HOME=~/.codex-personal codex login`. Your
+  usual login stays as it is, and each cloud session shows under its own account.
 - **Allow usage access.** A card whose check is off shows *"Antigravity: Allow usage access to
   show this agent's limits."* **Allow…** opens **Show agent usage?**, which says what the check does
   and its risk, with **Allow** and **Don't allow**. Live Claude and Codex usage are on unless you
@@ -258,6 +263,8 @@ What it runs, in the background and without a Terminal window:
 - It sends no message to a model, so it uses none of your limits and starts no session.
 - It needs the `claude` or `codex` command on this Mac. The card says so if AgentSignal can't find it.
 - It runs only when you click, at most once a minute. After a "too many requests" answer, that check still waits its hour.
+- Codex cloud sessions only come up if **Codex cloud sessions** is on in Settings (it's off by default). If it's off,
+  the card says so after a hard refresh.
 - If the sign-in itself has ended, nothing can renew it. The card then gives you the command:
   `claude auth login` or `codex login`.
 

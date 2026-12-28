@@ -163,6 +163,51 @@ final class HardRefreshTests: ReplayTestCase {
         expect("Add tests: finished")
     }
 
+    /// ~/.codex went from Personal to Business. You sign Personal in again in a folder of its own and hard refresh:
+    /// each cloud session comes up under its own account, and checking one login leaves the other's alone.
+    func test_personalAndBusinessCloudSessionsStayApart() {
+        UserDefaults.standard.set(true, forKey: "codexCloudSessions")
+        codexProgram(renews: "none")
+        codexLogin("me@example.com", plan: "pro"); codexLog("a", plan: "pro", used: 10, readMinutesAgo: 60); tick()
+        codexLogin("me@example.com", plan: "business"); codexLog("b", plan: "business", used: 20); tick()
+        let personal = codexAccount("Personal"), business = codexAccount("Business")
+        XCTAssertEqual(store.workspaceSignedInInstead(of: personal), "Business", "the Personal card says why it's stuck")
+        XCTAssertNil(store.workspaceSignedInInstead(of: business))
+
+        codexWorkspace("business", token: "b", home: ".codex")
+        codexWorkspace("pro", token: "p", home: ".codex-personal")
+        FakeServer.answers = { request in
+            guard request.url?.path == "/v1/threads" else { return nil }
+            let mine = request.value(forHTTPHeaderField: "Chatgpt-Account-Id") == "acc-p"
+            return (200, #"{"data":[{"id":"\#(mine ? "p1" : "b1")","name":"\#(mine ? "My side project" : "Work task")","status":{"type":"active"},"updatedAt":\#(Int(Date().timeIntervalSince1970))}]}"#)
+        }
+        for _ in 1...2 {
+            aMinuteLater()
+            store.hardRefresh(.codex)
+            XCTAssertTrue(waitFor { FakeServer.requests.filter { $0.url?.path == "/v1/threads" }.count == 2 && self.card("p1") != nil && self.card("b1") != nil })
+            pause(0.5)
+            FakeServer.requests = []
+            expect("My side project: working", "Work task: working")
+            XCTAssertEqual(card("p1")?.accountID, personal.id)
+            XCTAssertEqual(card("b1")?.accountID, business.id)
+        }
+        XCTAssertEqual(store.data.accounts.filter { $0.agent == .codex }.count, 2, "no extra card")
+        XCTAssertNil(store.workspaceSignedInInstead(of: codexAccount("Personal")), "its note is gone")
+        XCTAssertFalse(store.codexCloudSkipped)
+    }
+
+    /// The Codex cloud switch is off: a hard refresh sends no login, and the card says why no cloud sessions came up.
+    func test_codexCloudSwitchIsOff() {
+        codexTokens(expiresIn: 3600)
+        codexProgram(renews: ".codex")
+        store.hardRefresh(.codex)
+        XCTAssertTrue(waitFor { self.store.codexCloudSkipped })
+        pause(0.5)
+        XCTAssertTrue(FakeServer.requests.isEmpty)
+        store.refreshUsageNow(.codex)
+        XCTAssertFalse(store.codexCloudSkipped, "the next refresh clears it")
+    }
+
     /// Codex signed in with an API key has no token that runs out, so there is nothing to complain about.
     func test_codexWithAnAPIKey() {
         TestEnv.write(#"{"OPENAI_API_KEY":"fake","tokens":null}"#, to: Paths.home + "/.codex/auth.json")
@@ -271,6 +316,16 @@ final class HardRefreshTests: ReplayTestCase {
 
     private func codexTokens(expiresIn seconds: Double, home: String = ".codex") {
         TestEnv.write(codexAuth(expiresIn: seconds), to: Paths.home + "/\(home)/auth.json")
+    }
+
+    private func codexAccount(_ label: String) -> Account { store.data.accounts.first { $0.agent == .codex && $0.label == label }! }
+
+    /// A full login, with the email and plan that tell accounts apart and a valid token for the cloud list.
+    private func codexWorkspace(_ plan: String, token: String, home: String) {
+        let who = Data(#"{"email":"me@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"\#(plan)"}}"#.utf8).base64EncodedString()
+        let expires = Data(#"{"exp":\#(Int(Date().timeIntervalSince1970 + 3600))}"#.utf8).base64EncodedString()
+        TestEnv.write(#"{"tokens":{"id_token":"x.\#(who).y","access_token":"\#(token).\#(expires).y","account_id":"acc-\#(token)"}}"#,
+                      to: Paths.home + "/\(home)/auth.json")
     }
 
     /// An app server that renews the login in one folder and answers every question.
