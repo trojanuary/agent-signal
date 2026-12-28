@@ -34,7 +34,12 @@ this Mac*. Codex shows a **Trust hooks** button: Codex runs new hooks only once 
 3. Google Antigravity shows *"Paste this code into your application"*. Click **Copy to clipboard**.
 4. Back in the terminal where agy waits, paste the code (⌘V) and press Return.
 
-The code goes to agy, never to AgentSignal. The window also has the **Show agent usage?** switches
+The code goes to agy, never to AgentSignal.
+
+**Accounts** lists your Claude and Codex logins. If you use more than one, for example Business and
+Personal, add the others there: see [Several Claude or Codex accounts](#several-claude-or-codex-accounts).
+
+The window also has the **Show agent usage?** switches
 (one per agent, each with its risk), cloud sessions, the Claude status line, a short privacy
 summary, notifications and launch at login. **Start** opens the main window. Open it again any time
 from **Settings → Data → Show setup again**.
@@ -216,9 +221,8 @@ Attention opens this tab on that card.
   the plan. Changing plans updates the card; it doesn't add another one.
 - **Codex Personal and Business at the same time:** a Codex login folder is signed in to one workspace at a time, and
   only that one's limits and cloud sessions can update. The other card says so. To follow both, give the other one a
-  folder of its own: click **Copy** on its card, paste the command into Terminal, and pick that account when the
-  browser asks. For Personal it is `mkdir -p ~/.codex-personal && CODEX_HOME=~/.codex-personal codex login`. Your
-  usual login stays as it is, and each cloud session shows under its own account.
+  login of its own with **Add an account** ([how](#several-claude-or-codex-accounts)), or click **Copy** on its card
+  and paste the command into Terminal. Your usual login stays as it is, and each cloud session shows under its own account.
 - **Allow usage access.** A card whose check is off shows *"Antigravity: Allow usage access to
   show this agent's limits."* **Allow…** opens **Show agent usage?**, which says what the check does
   and its risk, with **Allow** and **Don't allow**. Live Claude and Codex usage are on unless you
@@ -239,6 +243,33 @@ Where the numbers come from:
 
 "Live" checks can be turned off in Settings. See [Going online](privacy.md#going-online-exactly-what-it-does).
 
+### Several Claude or Codex accounts
+
+Claude Code and Codex are signed in to one account per folder: `~/.claude` and `~/.codex`. To follow Business and
+Personal at the same time, each account needs a folder of its own, also when both use the same email.
+
+1. In the setup window or in **Settings**, under **Accounts**, click **Add an account** and pick Claude or Codex, and
+   Business or Personal.
+2. Terminal opens and runs the agent's own sign-in, which opens your browser. Pick the account or workspace you
+   want there. The browser may first offer the one you used last.
+3. The login shows up under **Accounts** by itself. It gets its own usage card, its cloud sessions show under it,
+   and AgentSignal's hooks are added to its folder if you connected that agent. For Codex, click **Trust hooks** once more.
+
+To work with that account in a terminal, start the agent with the command shown under the login (**Copy** copies it),
+for example `CLAUDE_CONFIG_DIR=~/.claude-business claude`. To type less, add an alias to `~/.zshrc`:
+
+```bash
+alias claude-business='CLAUDE_CONFIG_DIR=~/.claude-business claude'
+```
+
+- **Your usual login stays as it is.** Plain `claude` and `codex` keep using it.
+- **Two logins with the same account** show a warning. Click **Sign in again** and pick the other account in the browser.
+- **Folders you already made** are found too, if they are in your home folder and start with `.claude-` or `.codex-`.
+  If one isn't connected yet, click **Connect** next to it.
+- **The Claude app** is signed in to one account at a time. Its sessions show under the login of the same
+  organization.
+- **To stop following a login,** right-click its account in the main window's sidebar and pick **Remove account…**. This doesn't sign it out.
+
 ### Hard refresh
 
 Claude Code and Codex sign in with a token that runs out: Claude Code's after a few hours, Codex's after some
@@ -256,7 +287,7 @@ What it runs, in the background and without a Terminal window:
 
 | Agent | Runs | Then |
 | --- | --- | --- |
-| Claude | `claude auth status`, which shows who is signed in. Like any Claude Code command, it renews a token that ran out | Asks for limits and cloud sessions again |
+| Claude | `claude auth status`, which shows who is signed in. Like any Claude Code command, it renews a token that ran out. Runs for each Claude login folder | Asks for limits and cloud sessions again |
 | Codex | Codex's own `codex app-server`, asked to renew the login (`account/read`), for each Codex login folder | Asks for limits and cloud sessions again |
 | Antigravity | Nothing extra: ↻ already runs agy itself (`agy -p /usage`) | |
 

@@ -284,17 +284,17 @@ final class ClaudeUsageTests: ReplayTestCase {
         if claudeAccount == nil { statusLine(week: (10, inHours(50))); tick() }
         login(expiresIn: -60)
         store.fetchLiveClaudeUsage(now: true)
-        XCTAssertTrue(store.claudeUsagePaused)
+        XCTAssertEqual(store.claudeUsagePaused, [Paths.claude])
         XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
         XCTAssertTrue(FakeServer.requests.isEmpty)
         login()
         live(#""seven_day":\#(json(12, inHours(50)))"#)
-        XCTAssertFalse(store.claudeUsagePaused)
+        XCTAssertEqual(store.claudeUsagePaused, [])
         live("", status: 401)
         XCTAssertTrue(store.attention.contains { $0.id == "claude sign-in" })
         XCTAssertEqual(bars, ["Weekly 12%"], "the last numbers stay")
         live(#""seven_day":\#(json(13, inHours(50)))"#)
-        XCTAssertFalse(store.claudeSignInExpired)
+        XCTAssertEqual(store.claudeSignInExpired, [])
         XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
     }
 
@@ -303,10 +303,10 @@ final class ClaudeUsageTests: ReplayTestCase {
         statusLine(week: (10, inHours(50))); tick()
         login()
         live("", status: 401)
-        XCTAssertTrue(store.claudeSignInExpired)
+        XCTAssertEqual(store.claudeSignInExpired, [Paths.claude])
         UserDefaults.standard.set(false, forKey: "liveClaudeUsageOptIn")
         store.refreshUsageNow(.claude); tick()
-        XCTAssertFalse(store.claudeSignInExpired)
+        XCTAssertEqual(store.claudeSignInExpired, [])
     }
 
     // A second config folder has its own card, bars and pop-ups; removing it keeps it away.
@@ -329,7 +329,6 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // CLAUDE_CONFIG_DIR written with a trailing slash is still the same folder, so one card.
     func test_aConfigFolderWithATrailingSlashIsNotASecondCard() {
-        XCTExpectFailure("Known issue 66: A config folder written with a slash at the end becomes a second account")
         let week = inHours(50)
         statusLine(week: (20, week)); tick()
         var environment = ProcessInfo.processInfo.environment

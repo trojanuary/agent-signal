@@ -30,7 +30,15 @@ enum Paths {
     static let statuslinePassthrough = support.appendingPathComponent("statusline-passthrough")
     /// Same, for the Antigravity CLI's status line.
     static let agyStatuslinePassthrough = support.appendingPathComponent("agy-statusline-passthrough")
+    /// Same, for each other Claude login folder. Folders that share one settings file share the command too.
+    static func statuslinePassthrough(_ claudeHome: String) -> URL {
+        let settings = { (home: String) in URL(fileURLWithPath: home + "/settings.json").resolvingSymlinksInPath() }
+        if claudeHome == claude || settings(claudeHome) == settings(claude) { return statuslinePassthrough }
+        return support.appendingPathComponent("statusline-passthrough" + claudeHome.replacingOccurrences(of: "/", with: "-"))
+    }
     static let home = ProcessInfo.processInfo.environment["AGENTSIGNAL_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
+    /// Claude Code's normal login folder. Others are named by CLAUDE_CONFIG_DIR (see Logins.swift).
+    static let claude = home + "/.claude"
     /// True in tests and demo mode. Then AgentSignal never reads your real Claude login or runs the real Codex CLI.
     static let homeIsFake = ProcessInfo.processInfo.environment["AGENTSIGNAL_HOME"] != nil
 }
@@ -151,12 +159,13 @@ enum HookCLI {
     // MARK: Claude status line: records the 5-hour and weekly limits, then runs the user's own status line.
 
     private static func runStatusline(payload: [String: JSONValue], input: Data, env: [String: String]) -> Never {
+        let home = configDir(for: .claude, env: env, args: [])
         if let limits = payload["rate_limits"] {
             let slim: [String: JSONValue] = ["rate_limits": limits, "session_id": payload["session_id"] ?? .null]
             append(HookEvent(agent: .claude, event: "StatusLine", time: Date(), payload: slim,
-                             configDir: configDir(for: .claude, env: env, args: [])))
+                             configDir: home))
         }
-        runPassthrough(Paths.statuslinePassthrough, input: input)
+        runPassthrough(Paths.statuslinePassthrough(home), input: input)
         exit(0)
     }
 
@@ -193,7 +202,10 @@ enum HookCLI {
     static func configDir(for agent: AgentKind, env: [String: String], args: [String]) -> String {
         if let i = args.firstIndex(of: "--home"), i + 1 < args.count { return args[i + 1] }
         switch agent {
-        case .claude: return env["CLAUDE_CONFIG_DIR"] ?? Paths.home + "/.claude"
+        case .claude:
+            var home = env["CLAUDE_CONFIG_DIR"] ?? ""
+            while home.count > 1, home.hasSuffix("/") { home.removeLast() }   // as the shell completes it: still the same folder
+            return home.isEmpty ? Paths.claude : home
         case .codex: return env["CODEX_HOME"] ?? Paths.home + "/.codex"
         case .agy: return Paths.home + "/.gemini"
         case .opencode: return Paths.home + "/.local/share/opencode"
