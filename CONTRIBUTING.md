@@ -67,7 +67,7 @@ dots, or `AGENTSIGNAL_DEMO_BLOCKED=1` for the "pop-ups blocked" item. Run the de
 
 `hero.gif` is a screen recording of the demo (`screencapture -v` of the whole screen, with
 desktop icons, widgets, the Dock and other apps hidden), turned into a 24 fps GIF 960 pixels wide
-with ffmpeg's `palettegen` and `paletteuse`. `menubar-context.png` is put together from the screenshots by
+with ffmpeg's `palettegen` and `paletteuse`, then sped up 1.5x. `menubar-context.png` is put together from the screenshots by
 `python3 scripts/make-hero.py docs/images` (needs Pillow).
 
 `menubar-tour.png`, the three popover tabs under the menu bar icon, is made the same way by
