@@ -42,6 +42,31 @@ final class CloudTests: AgentSignalTestCase {
         XCTAssertTrue(Online.parseCodexCloudTasks(["tasks": [], "cursor": NSNull()]).isEmpty)
     }
 
+    func test_W06_codexCloudSessionStatuses() {
+        let ago = { (seconds: Double) in self.now.timeIntervalSince1970 - seconds }
+        let json: [String: Any] = ["data": [
+            ["id": "run", "name": "Fix login", "status": ["type": "active", "activeFlags": [String]()], "updatedAt": ago(3 * 3600),
+             "gitInfo": ["originUrl": "https://github.com/acme/web.git"]],
+            ["id": "idle", "name": NSNull(), "preview": "Compare two watches\nwith prices", "status": ["type": "idle"], "updatedAt": ago(60)],
+            ["id": "old", "status": ["type": "idle"], "updatedAt": ago(5 * 3600)],
+            ["id": "broken", "status": ["type": "systemError"], "updatedAt": ago(60)],
+            ["id": "helper", "parentThreadId": "run", "status": ["type": "active"], "updatedAt": ago(60)],
+        ]]
+        let byID = Dictionary(uniqueKeysWithValues: Online.parseCodexCloudSessions(json, now: now).map { ($0.id, $0) })
+        XCTAssertEqual(byID["run"]?.status, .working, "active, however long ago its last message was")
+        XCTAssertEqual(byID["run"]?.repo, "acme/web")
+        XCTAssertEqual(byID["idle"]?.status, .finished)
+        XCTAssertEqual(byID["idle"]?.title, "Compare two watches", "without a name: how your request starts")
+        XCTAssertEqual(byID["old"]?.status, .stopped)
+        XCTAssertEqual(byID["broken"]?.status, .stopped)
+        XCTAssertNil(byID["helper"], "its sub-agents get no card")
+
+        var session = Session(id: "6b31cf4b", agent: .codex, machine: "Cloud", folder: "", title: "", runsIn: .cloud, started: now)
+        XCTAssertEqual(Online.webPage(of: session)?.absoluteString, "codex://threads/6b31cf4b", "opens in the Codex app")
+        session.id = "task_e_1"
+        XCTAssertEqual(Online.webPage(of: session)?.absoluteString, "https://chatgpt.com/codex/tasks/task_e_1")
+    }
+
     func test_W03_cloudSessionsShowUpAndStopWhenTheyLeaveTheList() {
         let store = Store(live: false)
         let ai = store.newProject(named: "AI-PM", folder: "/Users/me/AI-PM")

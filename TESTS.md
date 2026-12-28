@@ -190,6 +190,7 @@ None of these go online. They check how the answers are read and shown.
 | W01 | Claude cloud sessions get the right status: running, waiting for you, idle, quiet for hours, archived. | ✅ |
 | W02 | Codex cloud tasks get the right status. A finished task you haven't opened is "needs you". | ✅ |
 | W03 | A cloud session shows "Cloud" as its machine and joins the project named after its repo. It opens its web page, can't be resumed in a terminal, and stops once it leaves the list. | ✅ |
+| W06 | Codex cloud sessions get the right status, title and repo. Their sub-agents get no card, and Open goes to the Codex app. | ⏳ |
 | W04 | A project or session you rename keeps your name; the agent's own title no longer replaces it. | ✅ |
 | W05 | A Remote Control session on another computer goes into its repo's project (not Unsorted) and shows "Another computer" as its machine. Idle but still connected is Finished; disconnected is Stopped. | ✅ |
 
@@ -209,6 +210,8 @@ the real Codex CLI.
 | L04 | A "too many requests" answer makes that check wait an hour, even if you click refresh. | ✅ |
 | L05 | Live Codex usage through the fake `codex app-server`: windows, plan "Business Prolite", Business label. It skips the notices sent before the answer. | ✅ |
 | L06 | Codex cloud tasks through the fake `codex cloud list`. An expired login shows in Attention with the right sign-in command. AgentSignal only ever asks Codex for `app-server` and `cloud list`, and never uses its own network code for Codex. | ✅ |
+| L13 | A Codex cloud session that waits for your approval is "needs you", although the list only calls it active. A failed connection changes nothing; once you answer it, it's working again. | ⏳ |
+| L14 | The Codex login is sent only once you turn on Codex cloud sessions, only to OpenAI's Codex server, and never when it has expired. | ⏳ |
 | L07 | Clicking refresh runs a fake `agy -p /usage` (nothing runs it before), using the tab-separated layout agy prints without a terminal, and only the Gemini lines are kept; an unused window shows no reset time. | ✅ |
 | L08 | agy's terminal layout (aligned columns, local time) is read too. | ✅ |
 | L09 | A second Codex login folder in the same Business workspace adds no extra card. | ✅ |
@@ -237,7 +240,7 @@ These scan the app's source code, so a future change that breaks a promise fails
 | X04 | Antigravity is only started plainly in a terminal, or as `agy -p /usage` from one place: `refreshUsageNow`, which only the refresh buttons call. | ✅ |
 | X05 | Tests only use the fake folders. | ✅ |
 | X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
-| X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, plus Codex's own `codex cloud list`. Codex's login file is never read. The Claude login is never refreshed or changed. | ✅ |
+| X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, and Codex cloud sessions with the one POST that listens to them, plus Codex's own `codex cloud list`. Codex's login is only used for Codex cloud sessions, once you turn them on. The Claude login is never refreshed or changed. | ✅ |
 
 ### Display text (`FormattingTests`)
 | Test | Checks | Result |

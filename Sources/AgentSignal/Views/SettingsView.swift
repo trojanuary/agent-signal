@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var notificationStatus = ""
     @AppStorage("liveClaudeUsageOptIn") private var liveClaudeUsage = true
     @AppStorage("cloudSessions") private var cloudSessions = true
+    @AppStorage("codexCloudSessions") private var codexCloudSessions = false
     @AppStorage("liveCodexUsage") private var liveCodexUsage = true
     @AppStorage("agyUsage") private var agyUsage = false
     @AppStorage("appearance") private var appearance = "dark"
@@ -57,7 +58,7 @@ struct SettingsView: View {
                 Toggle(isOn: $liveCodexUsage) {
                     VStack(alignment: .leading) {
                         Text("Live Codex usage")
-                        Text("Every 10 minutes (or ↻), asks Codex's own app server (`codex app-server`) for your current limits, the way the Codex app does. AgentSignal never reads Codex's login. Without it, Codex numbers update only after you send Codex a message.")
+                        Text("Every 10 minutes (or ↻), asks Codex's own app server (`codex app-server`) for your current limits, the way the Codex app does. This check doesn't use Codex's login itself. Without it, Codex numbers update only after you send Codex a message.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -72,11 +73,20 @@ struct SettingsView: View {
                 Toggle(isOn: $cloudSessions) {
                     VStack(alignment: .leading) {
                         Text("Cloud sessions")
-                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login) and your Codex cloud tasks (by running Codex's own `codex cloud list`). Same small account risk as above.")
+                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login). Same small account risk as above.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .onChange(of: cloudSessions) { _, on in if on { store.fetchCloudSessions(now: true) } }
+                Toggle(isOn: $codexCloudSessions) {
+                    VStack(alignment: .leading) {
+                        Text("Codex cloud sessions")
+                        Text("Every 2 minutes, lists your Codex cloud sessions and checks whether a running one is waiting for you. Codex has no command for this any more, so AgentSignal reads your Codex login and sends it to OpenAI's own Codex server. It only listens and never answers for you. OpenAI doesn't document this, so it can stop working, and there may be some account risk. Off by default.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!cloudSessions)
+                .onChange(of: codexCloudSessions) { _, on in if on { store.fetchCloudSessions(now: true) } }
             }
 
             Section(header: Text("Behaviour").capsLabel()) {

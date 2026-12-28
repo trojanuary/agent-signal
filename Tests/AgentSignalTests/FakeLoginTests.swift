@@ -211,6 +211,71 @@ final class FakeLoginTests: AgentSignalTestCase {
         XCTAssertTrue(FakeServer.requests.isEmpty, "Codex checks go through Codex's own program, not AgentSignal's network code")
     }
 
+    func test_L13_codexCloudSessionsShowWhenOneWaitsForYou() {
+        turnOnCodexCloudSessions()
+        fakeCodexLogin(TestEnv.home + "/.codex", accessToken: fakeToken(expiresIn: 3600))
+        FakeServer.routes["/v1/threads"] = (200, codexThreads(status: #"{"type":"active","activeFlags":[]}"#))
+        FakeServer.routes[Online.codexListenURL.path] = (200, news + question)
+        let store = Store(live: false)
+        let look = {
+            Online.lastRequest = [:]
+            store.fetchCloudSessions(now: true)
+        }
+        let status = { store.data.sessions.first { $0.id == "6b31cf4b" }?.status }
+
+        look()
+        XCTAssertTrue(waitFor { status() == .needsYou }, "the list only says active; the open question shows it waits")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "6b31cf4b" }?.title, "Ask permission to test")
+        XCTAssertEqual(store.data.sessions.first { $0.id == "6b31cf4b" }?.machine, "Cloud")
+
+        // Listening fails once: that says nothing about the question.
+        FakeServer.routes[Online.codexListenURL.path] = (503, "")
+        FakeServer.requests = []
+        look()
+        XCTAssertTrue(waitFor { FakeServer.requests.count == 2 })
+        pause(0.5)
+        XCTAssertEqual(status(), .needsYou)
+
+        // You answered it: it works on, and only news arrives until AgentSignal hangs up.
+        FakeServer.routes[Online.codexListenURL.path] = (200, news)
+        FakeServer.staysConnected = [Online.codexListenURL.path]
+        look()
+        XCTAssertTrue(waitFor { status() == .working })
+
+        // Its turn is over: nobody listens to it any more.
+        FakeServer.routes["/v1/threads"] = (200, codexThreads(status: #"{"type":"idle"}"#))
+        FakeServer.requests = []
+        look()
+        XCTAssertTrue(waitFor { status() == .finished })
+        XCTAssertEqual(FakeServer.requests.map(\.httpMethod), ["GET"])
+    }
+
+    func test_L14_codexLoginIsOnlySentOnceYouTurnItOnAndWhileItIsValid() {
+        FakeServer.routes["/v1/threads"] = (200, codexThreads(status: #"{"type":"idle"}"#))
+        fakeCodexLogin(TestEnv.home + "/.codex", accessToken: fakeToken(expiresIn: 3600))
+        let store = Store(live: false)
+        store.fetchCloudSessions(now: true)
+        pause(0.5)
+        XCTAssertTrue(FakeServer.requests.isEmpty, "off by default")
+
+        turnOnCodexCloudSessions()
+        fakeCodexLogin(TestEnv.home + "/.codex", accessToken: fakeToken(expiresIn: -60))
+        store.fetchCloudSessions(now: true)
+        pause(0.5)
+        XCTAssertTrue(FakeServer.requests.isEmpty, "an expired token is never sent; Codex renews it")
+        XCTAssertTrue(store.signInNeeded.isEmpty)
+
+        let token = fakeToken(expiresIn: 3600)
+        fakeCodexLogin(TestEnv.home + "/.codex", accessToken: token)
+        Online.lastRequest = [:]
+        store.fetchCloudSessions(now: true)
+        XCTAssertTrue(waitFor { !FakeServer.requests.isEmpty })
+        let request = FakeServer.requests.first
+        XCTAssertEqual(request?.url?.host, "codex-cloud-backend.chatgpt.com")
+        XCTAssertEqual(request?.value(forHTTPHeaderField: "Authorization"), "Bearer " + token)
+        XCTAssertEqual(request?.value(forHTTPHeaderField: "Chatgpt-Account-Id"), "acc-fake")
+    }
+
     // MARK: Antigravity
 
     func test_L07_refreshAsksAgyForUsage() {
@@ -287,8 +352,9 @@ final class FakeLoginTests: AgentSignalTestCase {
     }
 
     /// A Codex login folder. The fake program reads the files in it to decide what to answer.
-    private func fakeCodexLogin(_ home: String, expired: Bool = false) {
-        TestEnv.write(#"{"tokens":{}}"#, to: home + "/auth.json")
+    private func fakeCodexLogin(_ home: String, expired: Bool = false, accessToken: String? = nil) {
+        let tokens = accessToken.map { #"{"access_token":"\#($0)","account_id":"acc-fake"}"# } ?? "{}"
+        TestEnv.write(#"{"tokens":\#(tokens)}"#, to: home + "/auth.json")
         if expired { TestEnv.write("", to: home + "/fake-expired") }
         let resets = Int(soon.timeIntervalSince1970)
         TestEnv.write(#"""
@@ -298,6 +364,25 @@ final class FakeLoginTests: AgentSignalTestCase {
             {"tasks":[{"id":"task_e_fake","title":"Add tests","task_status_display":"in_progress","updated_at":"\#(iso(Date()))","environment_label":"acme/web-app"}],"cursor":null}
             """#, to: home + "/fake-tasks.json")
     }
+
+    private func turnOnCodexCloudSessions() {
+        UserDefaults.standard.set(true, forKey: "codexCloudSessions")
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: "codexCloudSessions") }
+    }
+
+    private func fakeToken(expiresIn seconds: Double) -> String {
+        let claims = Data(#"{"exp":\#(Int(Date().timeIntervalSince1970 + seconds))}"#.utf8).base64EncodedString()
+        return "fake." + claims.replacingOccurrences(of: "=", with: "") + ".sig"
+    }
+
+    private func codexThreads(status: String) -> String {
+        let now = Int(Date().timeIntervalSince1970)
+        return #"{"data":[{"id":"6b31cf4b","name":"Ask permission to test","status":\#(status),"createdAt":\#(now - 60),"updatedAt":\#(now)}],"nextCursor":null}"#
+    }
+
+    /// What OpenAI sends to a listener: 5 bytes with the length, then field 1 (news) or field 2 (a question for you).
+    private let news = "\0\0\0\0\u{4}\u{0A}\u{2}hi"
+    private let question = "\0\0\0\0\u{4}\u{12}\u{2}ok"
 
     /// A stand-in for the `codex` program: answers `app-server` and `cloud list` like the real one.
     private func fakeCodexProgram() {
@@ -343,7 +428,10 @@ final class FakeServer: URLProtocol {
     nonisolated(unsafe) static var routes: [String: (Int, String)] = [:]
     nonisolated(unsafe) static var requests: [URLRequest] = []
 
-    static func reset() { routes = [:]; requests = [] }
+    /// Paths whose answer never ends, like a live connection.
+    nonisolated(unsafe) static var staysConnected: Set<String> = []
+
+    static func reset() { routes = [:]; requests = []; staysConnected = [] }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -355,6 +443,6 @@ final class FakeServer: URLProtocol {
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        if !FakeServer.staysConnected.contains(request.url?.path ?? "") { client?.urlProtocolDidFinishLoading(self) }
     }
 }

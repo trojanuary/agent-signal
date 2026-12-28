@@ -4,8 +4,8 @@
 
 ## Going online: exactly what it does
 
-Everything above is local. These six checks are the **only** ones that reach a server. All of
-them are on by default, and each one has a switch in **Settings**. None of them runs, and no
+Everything above is local. These seven checks are the **only** ones that reach a server. All
+but **Codex cloud sessions** are on by default, and each one has a switch in **Settings**. None of them runs, and no
 login is read, until you click **Start** in the setup window, so the choices you make there count
 from the first request:
 
@@ -15,7 +15,8 @@ from the first request:
 | Claude cloud sessions | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions`, the list the Claude app's Code tab shows |
 | Claude project threads | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions/<id>` for each of your 30 newest project threads that is still going (the list above leaves them out). The ids come from the Claude app's own file on your Mac |
 | Codex limits | **Live Codex usage** | every 10 min | Starts Codex's own `codex app-server` and asks for the rate limits, the way the Codex app does |
-| Codex cloud tasks | **Cloud sessions** | every 2 min | Runs Codex's own `codex cloud list --json` for each Codex login folder |
+| Codex cloud tasks | **Cloud sessions** | every 2 min | Runs Codex's own `codex cloud list --json` for each Codex login folder. Codex 0.175 removed that command, so with a current Codex this finds nothing |
+| Codex cloud sessions | **Codex cloud sessions**, off by default | every 2 min | `GET https://codex-cloud-backend.chatgpt.com/v1/threads`, then for each running session a connection of up to 3 seconds to `…/ThreadService/Attach` on the same server, to hear whether it's waiting for you. See [below](#codex-cloud-sessions) |
 | Updates | **Check for updates** | every hour | `GET https://api.github.com/repos/trojanuary/agent-signal/releases/latest`, with no login and nothing about you. Clicking **Update available** then downloads that release's DMG from GitHub |
 
 - **Read-only.** Only reads. Nothing is ever created, changed or deleted.
@@ -25,8 +26,8 @@ from the first request:
   "Claude Code-credentials" (or `~/.claude/.credentials.json` if Claude Code keeps it there).
   macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
   logged, refreshed or sent anywhere else.
-- **Your Codex login is never sent by AgentSignal.** Codex's own program makes these requests, just
-  as if you typed `codex cloud list` yourself.
+- **Your Codex login is only sent if you turn on Codex cloud sessions**, and only to OpenAI. The other
+  Codex checks go through Codex's own program, just as if you ran it yourself.
 - **All in one file.** Every network request AgentSignal makes itself is in
   `Sources/AgentSignal/Online.swift`, and a test fails if networking appears anywhere else. The two
   Codex checks are different: that file starts Codex's own `codex app-server` and `codex cloud
@@ -46,14 +47,27 @@ from the first request:
 > "Live Claude usage" and "Cloud sessions" in Settings.** AgentSignal then never uses your Claude
 > login, and shows the numbers Claude Code saves locally.
 
+### Codex cloud sessions
+
+Codex has no command that lists cloud sessions any more, and OpenAI has no documented way to do it.
+If you turn on **Codex cloud sessions**, AgentSignal asks the server that the Codex app itself uses:
+
+- It reads the access token from each Codex login folder's `auth.json` at the moment of a request and
+  sends it only to `codex-cloud-backend.chatgpt.com`. It's never saved, logged or refreshed.
+- It only listens. It can't answer an approval, and hanging up doesn't interrupt the session. The
+  question itself passes through AgentSignal, which looks at its kind and drops it.
+- It can stop working with any change OpenAI makes. OpenAI's terms don't mention this use, so there may
+  be some account risk. That's why it's off by default.
+
 ## Privacy and permissions
 
 - **No AgentSignal server, no account, no analytics.** Nothing about you is sent anywhere except
-  the six checks above, which go only to Anthropic, to Codex's own program and to GitHub.
+  the checks above, which go only to Anthropic, to OpenAI (Codex) and to GitHub.
 - **Logins:**
   - **Claude:** the login token is read only by `Online.swift`, only to make the checks above.
   - **Codex:** AgentSignal reads the email and plan name from each Codex login folder's
-    `auth.json` on your Mac, to label the account. It never uses or sends the token in it.
+    `auth.json` on your Mac, to label the account. It uses the token in it only if you turn on
+    **Codex cloud sessions**.
   - **Antigravity:** its login is never read. AgentSignal only receives the quota and plan name
     that the agy CLI passes to its own status line, and drops the rest (including your email).
 
