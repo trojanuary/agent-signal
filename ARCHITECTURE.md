@@ -196,8 +196,8 @@ There are two kinds of tests (details in [TESTS.md](TESTS.md)):
   that Gatekeeper accepts it as notarized (`--unsigned`: that Gatekeeper blocks it). It refuses to
   run with Gatekeeper turned off, since then every app passes.
 - **CI** (`.github/workflows/ci.yml`): leak check on Linux, then build, tests, test report and
-  DMG on an Intel Mac, on every push to `main` and every pull request. Changes that only touch docs
-  skip the Mac. Release runs the tests again on Apple silicon.
+  DMG on a [NoMac](https://nomac.app/ci) Mac, on every push to `main` and every pull request. Pull
+  requests from forks use GitHub's own Macs. Changes that only touch docs skip the Mac.
 - **Release** (`.github/workflows/release.yml`): pushing a `v*` tag builds, signs and notarizes
   the app and DMG and publishes the DMG on the Releases page. The version comes only from the
   tag. The certificate and notary key come from repository secrets, listed at the top of the file.

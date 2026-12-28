@@ -39,12 +39,12 @@ jobs:
           echo "$files"
           if grep -qvE '^docs/|\.md$' <<<"$files"; then echo "needs-mac=true" >> "$GITHUB_OUTPUT"; fi
 
-  # Intel Macs have their own queue. GitHub is so short of Apple silicon ones (macos-26) that many
-  # runs there never start. The Release workflow still runs every test on Apple silicon.
+  # Runs on a NoMac Mac (nomac.app/ci, paid per minute), because GitHub is so short of Macs that many
+  # runs there never start. Pull requests from forks use GitHub's free Macs, so they can't spend our credit.
   test:
     needs: check
     if: needs.check.outputs.needs-mac == 'true'
-    runs-on: macos-26-intel
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || 'nomac' }}
     env:
       AGENTSIGNAL_OFFLINE: "1"
     steps:
@@ -77,8 +77,6 @@ jobs:
           python-version: "3.12"
 
       - name: Build the app and DMG
-        env:
-          ARCH: arm64   # what releases ship, so the DMG below runs on Apple silicon
         run: |
           pip install dmgbuild==2.0.0
           scripts/build-app.sh

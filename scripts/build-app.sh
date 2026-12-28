@@ -2,16 +2,14 @@
 # Builds AgentSignal.app into ./build. Pass --install to also copy it to /Applications and open it.
 # Set DEVELOPER_ID to sign it for release (see below); without it, it needs no Apple account.
 # Release sets VERSION. Without it the version is 0.0.0, which never offers updates (Updater.swift).
-# CI sets ARCH=arm64 to build for Apple silicon on an Intel Mac. Without it, it builds for this Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-BUILD=(swift build -c release ${ARCH:+--arch "$ARCH"})
-"${BUILD[@]}"
+swift build -c release
 APP=build/AgentSignal.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$("${BUILD[@]}" --show-bin-path)/AgentSignal" "$APP/Contents/MacOS/AgentSignal"
+cp "$(swift build -c release --show-bin-path)/AgentSignal" "$APP/Contents/MacOS/AgentSignal"
 
 # App icon: every size macOS wants, made from the one 1024 px PNG.
 ICONSET=build/AppIcon.iconset
