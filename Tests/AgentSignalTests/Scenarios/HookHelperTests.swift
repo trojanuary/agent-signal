@@ -340,7 +340,8 @@ final class HookHelperTests: ReplayTestCase {
     // Story: the Claude status line records its own account's limits; an empty window is skipped; the account is the CLAUDE_CONFIG_DIR one.
     func test_claudeStatusLineRecordsItsOwnAccountAndSkipsEmptyWindows() {
         let claudeHome = Paths.home + "/claude-work"
-        let input = #"{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1798400000},"seven_day":null}}"#
+        let resetsAt = Int(Date().timeIntervalSince1970) + 3600   // must be in the future: the app skips windows that have ended
+        let input = #"{"session_id":"s1","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":\#(resetsAt)},"seven_day":null}}"#
         let result = runBinary(["statusline"], stdin: input, environment: withEnv(["CLAUDE_CONFIG_DIR": claudeHome]))
         XCTAssertEqual(result.code, 0)
         XCTAssertEqual(result.output, "")
