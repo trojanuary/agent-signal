@@ -444,10 +444,13 @@ final class FakeServer: URLProtocol {
     nonisolated(unsafe) static var routes: [String: (Int, String)] = [:]
     nonisolated(unsafe) static var requests: [URLRequest] = []
 
+    /// Answers that depend on more than the path, such as which login asks. Tried before `routes`.
+    nonisolated(unsafe) static var answers: (URLRequest) -> (Int, String)? = { _ in nil }
+
     /// Paths whose answer never ends, like a live connection.
     nonisolated(unsafe) static var staysConnected: Set<String> = []
 
-    static func reset() { routes = [:]; requests = []; staysConnected = [] }
+    static func reset() { routes = [:]; requests = []; staysConnected = []; answers = { _ in nil } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -455,7 +458,7 @@ final class FakeServer: URLProtocol {
 
     override func startLoading() {
         FakeServer.requests.append(request)
-        let (status, body) = FakeServer.routes[request.url?.path ?? ""] ?? (404, "{}")
+        let (status, body) = FakeServer.answers(request) ?? FakeServer.routes[request.url?.path ?? ""] ?? (404, "{}")
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))

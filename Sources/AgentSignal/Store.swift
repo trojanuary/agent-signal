@@ -1694,6 +1694,10 @@ final class Store {
         if agent == .codex {
             if let i = data.accounts.firstIndex(where: { isCodexAccount($0, business: business, email: login.email ?? "", configDir: configDir) }) {
                 if data.accounts[i].email.isEmpty { data.accounts[i].email = login.email ?? "" }
+                // You gave this workspace a login folder of its own, and its old folder now holds the other one.
+                if login.email != nil, login.isBusiness == business, workspaceSignedInInstead(of: data.accounts[i]) != nil {
+                    data.accounts[i].configDir = configDir
+                }
                 return data.accounts[i]
             }
             // Still not known: use an account this folder already has for that email instead of adding a card.
@@ -1716,6 +1720,15 @@ final class Store {
         guard a.agent == .codex, (a.workspace.map(Store.isBusinessPlan) ?? a.isBusiness) == business else { return false }
         if a.email.isEmpty || email.isEmpty { return a.configDir == configDir || a.workspace != nil }
         return a.email.lowercased() == email.lowercased()
+    }
+
+    /// One Codex login folder is signed in to one workspace at a time. When this account's folder is now signed in to
+    /// another one, that one's name ("Business"): until it's back, nothing new about this account can be asked.
+    func workspaceSignedInInstead(of a: Account) -> String? {
+        guard a.agent == .codex else { return nil }
+        let login = LocalLogin.read(agent: .codex, configDir: a.configDir)
+        guard let email = login.email, !isCodexAccount(a, business: login.isBusiness, email: email, configDir: a.configDir) else { return nil }
+        return email.lowercased() == a.email.lowercased() ? (login.isBusiness ? "Business" : "Personal") : email
     }
 
     /// Earlier versions added a Codex account for every plan a login had been on. Keeps the one with
@@ -1907,6 +1920,7 @@ final class Store {
     func refreshUsageNow(_ only: AgentKind? = nil) {
         let agents: Set<AgentKind> = only.map { [$0] } ?? [.claude, .codex, .agy]
         hardRefreshProblems = [:]
+        codexCloudSkipped = false
         refreshing.formUnion(agents)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.refreshing.subtract(agents) }
         if agents.contains(.codex) {
@@ -1929,6 +1943,8 @@ final class Store {
 
     /// Why the last hard refresh couldn't renew a login, by config folder. The next refresh clears it.
     var hardRefreshProblems: [String: String] = [:]
+    /// The last hard refresh of Codex left out its cloud sessions, because their switch in Settings is off.
+    var codexCloudSkipped = false
 
     /// Hard refresh (hold or right-click ↻): Claude Code and Codex first renew their own logins, then everything is
     /// asked again. Antigravity is just refreshed: its ↻ already runs agy itself.
@@ -1962,6 +1978,7 @@ final class Store {
         refreshUsageNow(agent)
         fetchCloudSessions(now: true)
         hardRefreshProblems = others.merging(problems.compactMapValues { $0 }) { $1 }
+        if agent == .codex { codexCloudSkipped = !UserDefaults.standard.bool(forKey: "codexCloudSessions") }
     }
 
     /// Live Claude limits from Anthropic (see Online.swift). On unless turned off in Settings.

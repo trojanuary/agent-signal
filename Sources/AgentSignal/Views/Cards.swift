@@ -488,9 +488,11 @@ struct UsageCard: View {
     @State private var editingAgy = false
     @AppStorage("agyUsage") private var agyUsage = false
     @AppStorage("liveClaudeUsageOptIn") private var liveClaudeUsage = true
+    @AppStorage("codexCloudSessions") private var codexCloudSessions = false
     @State private var askingAccess = false
 
     var body: some View {
+        let signedInInstead = store.workspaceSignedInInstead(of: account)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 AgentIcon(agent: account.agent, account: account, size: 18)
@@ -530,14 +532,21 @@ struct UsageCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let problem = store.hardRefreshProblems[account.configDir] {
+            if let signedInInstead {
+                signInBanner(signedInInstead)
+            } else if account.agent == .codex, store.codexCloudSkipped, !codexCloudSessions {
+                Text("Cloud sessions weren't checked: Codex cloud sessions is off in Settings.")
+                    .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if signedInInstead == nil, let problem = store.hardRefreshProblems[account.configDir] {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if account.currentUsage.isEmpty, accessAsk {
                 accessBanner
-            } else if account.currentUsage.isEmpty {
+            } else if account.currentUsage.isEmpty, signedInInstead == nil {
                 Text(account.agent == .agy ? "Click ↻ to ask agy (runs agy -p /usage). It also fills in by itself while you use agy in a terminal."
                      : account.agent == .claude ? "No current numbers yet. Click ↻ to fetch them (Settings → Live Claude usage must be on)."
                      : account.usageAsOf == nil ? "No limit data yet." : "No recent use on this login, so no current numbers.")
@@ -617,6 +626,23 @@ struct UsageCard: View {
         .padding(8)
         .background(Theme.amber.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.amber.opacity(0.35)))
+    }
+
+    /// This Mac's Codex is signed in to your other workspace. A second login folder keeps both up to date, each on its own card.
+    private func signInBanner(_ other: String) -> some View {
+        let folder = "~/.codex-" + (account.workspace.map(Store.isBusinessPlan) ?? account.isBusiness ? "business" : "personal")
+        let command = "mkdir -p \(folder) && CODEX_HOME=\(folder) codex login"
+        return HStack(spacing: 8) {
+            Text("Codex on this Mac is signed in to \(other), so limits and cloud sessions here can't update. To follow both, run the sign-in command in Terminal and pick this account.")
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(command, forType: .string)
+            }
+            .controlSize(.small).help("Copy: \(command)")
+        }
+        .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
     }
 
     /// Antigravity: open its own app to look at the quota, and type the numbers in here.

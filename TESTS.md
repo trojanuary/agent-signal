@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**638 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-28.
+**640 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-28.
 
 ## What each test checks
 
@@ -273,7 +273,7 @@ above each test tells its story.
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
 | `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 0 |
-| `HardRefreshTests` | Logins that ran out: Claude Code and Codex renew them, or can't, and nothing runs unless you click | 11 | 0 |
+| `HardRefreshTests` | Logins that ran out: Claude Code and Codex renew them, or can't, and nothing runs unless you click. Personal and Business Codex cloud sessions stay apart | 13 | 0 |
 | `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 0 |
 | `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 0 |
 | `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 0 |
