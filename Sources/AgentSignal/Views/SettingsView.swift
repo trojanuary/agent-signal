@@ -58,7 +58,7 @@ struct SettingsView: View {
                 Toggle(isOn: $liveCodexUsage) {
                     VStack(alignment: .leading) {
                         Text("Live Codex usage")
-                        Text("Every 10 minutes (or ↻), asks Codex's own app server (`codex app-server`) for your current limits, the way the Codex app does. AgentSignal never reads Codex's login. Without it, Codex numbers update only after you send Codex a message.")
+                        Text("Every 10 minutes (or ↻), asks Codex's own app server (`codex app-server`) for your current limits, the way the Codex app does. This check doesn't use Codex's login itself. Without it, Codex numbers update only after you send Codex a message.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
