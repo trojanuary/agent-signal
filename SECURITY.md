@@ -18,7 +18,8 @@ you unless you'd rather not be named.
 Anything that breaks one of the promises in [Privacy and safety](docs/privacy.md), for example:
 
 - a network request outside the checks listed there, or one that changes something on a server;
-- a login token being saved, logged, refreshed or sent anywhere other than its own service;
+- a login token being saved, logged, refreshed (other than by Claude Code or Codex itself, when you pick **Hard refresh**)
+  or sent anywhere other than its own service;
 - a hook that can block or break an agent, or run something other than AgentSignal;
 - the Allow or Deny buttons answering a prompt they weren't clicked for;
 - an update installing anything not signed by AgentSignal's developer;

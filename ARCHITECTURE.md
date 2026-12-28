@@ -85,7 +85,7 @@ read-only GET (or Codex's own CLI doing the asking), and each one has an off swi
 other than the known ones appears.
 
 **Never touch what isn't ours.** Logins are read only at the moment of a request, never stored,
-refreshed or logged. Antigravity's login and local server are never touched at all
+refreshed or logged. A hard refresh, only on a click, has Claude Code or Codex renew its own. Antigravity's login and local server are never touched at all
 (see [Antigravity safety](docs/privacy.md#antigravity-safety)). Installing hooks backs up each settings
 file first and only adds entries tagged `AgentSignal`, so the user's own hooks are left alone.
 

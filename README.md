@@ -75,9 +75,32 @@ warns you when you're on track to run out before the reset.
 
 A limit at 85% or more turns orange, shows up under Attention and sends a pop-up.
 
+Numbers stuck because a login ran out? A [hard refresh](#hard-refresh) gets them going again.
+
 </td>
 </tr>
 </table>
+
+### Hard refresh
+
+Claude Code's and Codex's logins need renewing now and then, and only those programs can do it. Until they
+next run, live limits and cloud sessions wait.
+
+**Hold or right-click ↻ and pick Hard refresh.** AgentSignal runs Claude Code or Codex once in the background, so
+the program renews its own login, and then checks everything again. It sends no message to a model
+and uses none of your limits. If the sign-in itself has ended, the card tells you which command to run.
+
+<p align="center">
+  <img src="docs/images/hard-refresh.png" width="640" alt="The Usage tab with the menu of the Claude card's refresh button open: Hard refresh. Runs Claude Code once in the background so it renews its login, then checks again. Sends no message and uses none of your limits. The card says it updates again the next time Claude Code runs, with a Hard refresh button">
+</p>
+
+| | ↻ | Hard refresh |
+| --- | --- | --- |
+| **Claude** | Asks Anthropic for your limits | Runs `claude auth status` first, which renews the login |
+| **Codex** | Asks Codex's own program for your limits | Has that program renew the login first |
+| **Antigravity** | Runs agy itself (`agy -p /usage`) | Same as ↻ |
+
+It only runs when you click it, at most once a minute. [More in the guide](docs/guide.md#hard-refresh).
 
 ### The main window
 
@@ -103,6 +126,7 @@ machine and account in the sidebar, and the usage cards underneath.
   prompt from the menu bar (optional).
 - **Limits:** every account's 5-hour and weekly windows with reset times, a pace mark on each
   bar, and "out in 1h 20m" when you're on track to run out early.
+- **Hard refresh:** one click has Claude Code and Codex renew a login that ran out.
 - **Personal and work accounts** side by side.
 
 No sign-up, no AgentSignal server, no analytics. Your data stays in one file on your Mac.
@@ -142,7 +166,7 @@ So on a new Mac, a project's threads appear only once one of them works in a fol
 | --- | --- |
 | **Reads** | Events from the agents' own hooks, and the session records the agents keep on your Mac (titles, folders, status). For the live Claude checks, your Claude Code login from the keychain, at the moment of each request. |
 | **Writes** | Only when you click **Install**: AgentSignal's entries in each agent's hooks file, after backing it up. **Remove** takes them out again. Its own data goes in `~/Library/Application Support/AgentSignal`. |
-| **Sends** | Read-only checks: Claude limits and cloud sessions to Anthropic, Codex limits through Codex's own program, and GitHub for a newer AgentSignal. They're **on by default**, and each has a switch in Settings. Codex cloud sessions, which need your Codex login sent to OpenAI, are **off** until you turn them on. Nothing goes anywhere else. |
+| **Sends** | Read-only checks: Claude limits and cloud sessions to Anthropic, Codex limits through Codex's own program, and GitHub for a newer AgentSignal. They're **on by default**, and each has a switch in Settings. Codex cloud sessions, which need your Codex login sent to OpenAI, are **off** until you turn them on. A [hard refresh](#hard-refresh) has Claude Code and Codex renew their own logins, only when you click it. Nothing goes anywhere else. |
 
 Details, including the account risk of the live Claude checks: [Privacy and safety](docs/privacy.md).
 

@@ -209,7 +209,8 @@ Attention opens this tab on that card.
   before it resets. Turn them off in **Settings → Notify when a limit is nearly used up or going fast**.
 - **Your own order:** click a card, hold, and move it up or down; the others make room. The main
   window's cards can be dragged too, and both keep the same order. New accounts go at the end.
-- **↻** asks for fresh numbers right away (it spins while it works).
+- **↻** asks for fresh numbers right away (it spins while it works). Hold or right-click it for a
+  [hard refresh](#hard-refresh).
 - **Codex** gets one card per workspace, because one Codex login can switch between Personal and
   Business, and each has its own limits. The small label next to the name (Pro, Business) is
   the plan. Changing plans updates the card; it doesn't add another one.
@@ -232,6 +233,34 @@ Where the numbers come from:
 | opencode | It has no plan limits. |
 
 "Live" checks can be turned off in Settings. See [Going online](privacy.md#going-online-exactly-what-it-does).
+
+### Hard refresh
+
+Claude Code and Codex sign in with a token that runs out: Claude Code's after a few hours, Codex's after some
+days. Only the program itself renews it, when it runs. If you've only used the Claude app for a while, for example,
+Claude's card says *"Updates again the next time Claude Code runs in Terminal, or with a hard refresh"*, and ↻ can't help.
+
+<p align="center"><img src="images/hard-refresh.png" width="480" alt="The menu of the Claude card's refresh button, open on Hard refresh, with what it does under it"></p>
+
+Any of these starts one:
+
+- **Hold ↻** on a card, move to **Hard refresh** and let go. Or **right-click ↻** and click it.
+- The ↻ above the cards, or the arrow beside **Refresh** in the main window, does it for Claude and Codex together.
+- **Hard refresh** on Claude's card, a button that shows while the card is waiting for a login.
+
+What it runs, in the background and without a Terminal window:
+
+| Agent | Runs | Then |
+| --- | --- | --- |
+| Claude | `claude auth status`, which shows who is signed in. Like any Claude Code command, it renews a token that ran out | Asks for limits and cloud sessions again |
+| Codex | Codex's own `codex app-server`, asked to renew the login (`account/read`), for each Codex login folder | Asks for limits and cloud sessions again |
+| Antigravity | Nothing extra: ↻ already runs agy itself (`agy -p /usage`) | |
+
+- It sends no message to a model, so it uses none of your limits and starts no session.
+- It needs the `claude` or `codex` command on this Mac. The card says so if AgentSignal can't find it.
+- It runs only when you click, at most once a minute. After a "too many requests" answer, that check still waits its hour.
+- If the sign-in itself has ended, nothing can renew it. The card then gives you the command:
+  `claude auth login` or `codex login`.
 
 ## The main window
 

@@ -370,8 +370,12 @@ struct MainWindow: View {
                 .buttonStyle(.plain)
                 .help(usageOpen ? "Hide the usage cards" : "Show the usage cards")
                 Spacer()
-                Button { store.refreshUsageNow() } label: { Label(!store.refreshing.isEmpty ? "Refreshing…" : "Refresh", systemImage: "arrow.clockwise") }
-                    .help("Read Codex's logs again and ask for your latest Claude limits")
+                Menu { HardRefreshItem() } label: {
+                    Label(!store.refreshing.isEmpty ? "Refreshing…" : "Refresh", systemImage: "arrow.clockwise")
+                } primaryAction: { store.refreshUsageNow() }
+                    .menuStyle(.button).fixedSize()
+                    .contextMenu { HardRefreshItem(oneLine: true) }
+                    .help("Read Codex's logs again and ask for your latest Claude limits. Hold or right-click for a hard refresh")
             }
             if usageOpen {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .top)], spacing: 12) {

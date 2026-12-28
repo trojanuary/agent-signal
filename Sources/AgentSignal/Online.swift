@@ -23,6 +23,9 @@ import Foundation
 /// - The Claude Code login is read from the macOS keychain item "Claude Code-credentials" (or
 ///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
 ///   It is never refreshed or changed. If it has expired, we wait until Claude Code renews it.
+/// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
+///   `claude auth status`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
+///   At most once a minute, and never on its own.
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
 ///   "too many requests" answer each request waits an hour.
@@ -208,14 +211,19 @@ enum Online {
     /// Where the Codex CLI usually is. The app's own copy comes first.
     /// With a fake home (tests), only the fake home's ~/.local/bin/codex counts.
     static var codexCLI: String? {
+        findCLI("codex", first: ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"])
+    }
+
+    static var claudeCLI: String? { findCLI("claude") }
+
+    private static func findCLI(_ name: String, first: [String] = []) -> String? {
         // npm under nvm: one folder for each version of Node, newest first.
         let versions = Paths.home + "/.nvm/versions/node"
         let nvm = ((try? FileManager.default.contentsOfDirectory(atPath: versions)) ?? [])
             .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-            .map { "\(versions)/\($0)/bin/codex" }
-        let places = Paths.homeIsFake ? [Paths.home + "/.local/bin/codex"]
-            : ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-               Paths.home + "/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"] + nvm
+            .map { "\(versions)/\($0)/bin/\(name)" }
+        let places = Paths.homeIsFake ? [Paths.home + "/.local/bin/\(name)"]
+            : first + [Paths.home + "/.local/bin/\(name)", "/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)"] + nvm
         return places.first { path in
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
@@ -223,12 +231,16 @@ enum Online {
         }
     }
 
-    /// Installed with npm, `codex` is a script that needs `node`. An app opened from Finder only gets the
-    /// system's own folders to look in, so add codex's own folder (nvm keeps node there) and Homebrew's.
+    /// Installed with npm, `codex` (or `claude`) is a script that needs `node`. An app opened from Finder only gets the
+    /// system's own folders to look in, so add the program's own folder (nvm keeps node there) and Homebrew's.
     static func codexEnvironment(cli: String, home: String) -> [String: String] {
+        environment(cli: cli).merging(["CODEX_HOME": home]) { $1 }
+    }
+
+    private static func environment(cli: String) -> [String: String] {
         let system = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         let path = [(cli as NSString).deletingLastPathComponent, system, "/opt/homebrew/bin", "/usr/local/bin"].joined(separator: ":")
-        return ProcessInfo.processInfo.environment.merging(["CODEX_HOME": home, "PATH": path]) { $1 }
+        return ProcessInfo.processInfo.environment.merging(["PATH": path]) { $1 }
     }
 
     /// Runs `codex cloud list --json` for one Codex login folder and hands back its tasks.
@@ -379,17 +391,25 @@ enum Online {
     /// Codex's access token, read for each request and never saved. nil when it has expired: Codex renews it
     /// the next time it runs, and AgentSignal never does that itself.
     private static func codexLogin(home: String) -> CodexLogin? {
+        guard let tokens = codexTokens(home: home), let token = tokens["access_token"] as? String,
+              let account = tokens["account_id"] as? String, !isExpired(codexToken: token) else { return nil }
+        return CodexLogin(token: token, account: account)
+    }
+
+    private static func codexTokens(home: String) -> [String: Any]? {
         guard let raw = FileManager.default.contents(atPath: home + "/auth.json"),
-              let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
-              let tokens = json["tokens"] as? [String: Any],
-              let token = tokens["access_token"] as? String, let account = tokens["account_id"] as? String else { return nil }
-        // The token is a JWT: its middle part says when it expires.
+              let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
+        return json["tokens"] as? [String: Any]
+    }
+
+    /// The token is a JWT: its middle part says when it expires.
+    private static func isExpired(codexToken token: String) -> Bool {
         var claims = token.split(separator: ".").dropFirst().first.map(String.init) ?? ""
         claims = claims.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         claims += String(repeating: "=", count: (4 - claims.count % 4) % 4)
         if let data = Data(base64Encoded: claims), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let expires = date(json["exp"]), expires < Date() { return nil }
-        return CodexLogin(token: token, account: account)
+           let expires = date(json["exp"]) { return expires < Date() }
+        return false
     }
 
     // MARK: Codex limits
@@ -402,6 +422,15 @@ enum Online {
     static func fetchCodexLimits(home: String, now: Bool = false, needsNode: @escaping @MainActor (Bool) -> Void = { _ in },
                                  done: @escaping @MainActor ([UsageWindow], String) -> Void) {
         guard tooSoon("codexLimits " + home, every: now ? 30 : 10 * 60) == false, let cli = codexCLI else { return }
+        askCodex(#""method":"account/rateLimits/read","id":1,"params":{"excludeResetCreditDetails":true}"#, cli: cli, home: home) { answer, exitCode in
+            needsNode(exitCode == 127)   // env: node: No such file or directory
+            guard let result = answer?["result"], let parsed = parseCodexLimits(result) else { return }
+            done(parsed.windows, parsed.plan)
+        }
+    }
+
+    /// Starts Codex's own app server, asks it one thing and closes it. `done` gets the answer (nil if none came) and the exit code.
+    private static func askCodex(_ question: String, cli: String, home: String, done: @escaping @MainActor ([String: Any]?, Int32) -> Void) {
         DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
@@ -416,7 +445,7 @@ enum Online {
             let requests = [
                 #"{"method":"initialize","id":0,"params":{"clientInfo":{"name":"agentsignal","title":"AgentSignal","version":"1.0"}}}"#,
                 #"{"method":"initialized","params":{}}"#,
-                #"{"method":"account/rateLimits/read","id":1,"params":{"excludeResetCreditDetails":true}}"#,
+                "{" + question + "}",
             ]
             input.fileHandleForWriting.noSigPipe()   // it may have quit already
             try? input.fileHandleForWriting.write(contentsOf: Data((requests.joined(separator: "\n") + "\n").utf8))
@@ -435,10 +464,7 @@ enum Online {
             }
             try? input.fileHandleForWriting.close()
             process.waitUntilExit()
-            let missing = process.terminationStatus == 127   // env: node: No such file or directory
-            Task { @MainActor in needsNode(missing) }
-            guard let result = answer?["result"], let parsed = parseCodexLimits(result) else { return }
-            Task { @MainActor in done(parsed.windows, parsed.plan) }
+            Task { @MainActor in done(answer, process.terminationStatus) }
         }
     }
 
@@ -459,6 +485,52 @@ enum Online {
             }
         }
         return (windows, main["planType"] as? String ?? "")
+    }
+
+    // MARK: Hard refresh: Claude Code and Codex renew their own logins
+
+    private static let justRenewed = "A hard refresh just ran. Try again in a minute."
+
+    /// Runs `claude auth status`, which prints who is signed in. Like every Claude Code command, it first renews
+    /// an access token that has run out, and saves it where Claude Code keeps it. It sends no message to Claude.
+    /// `done` gets what went wrong, or nil.
+    @MainActor
+    static func renewClaudeLogin(done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewClaude", every: 60) == false else { return done(justRenewed) }
+        guard let cli = claudeCLI else { return done("Hard refresh needs Claude Code's claude command, and AgentSignal can't find it.") }
+        DispatchQueue.global().async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: cli)
+            process.arguments = ["auth", "status"]
+            process.environment = environment(cli: cli)
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.nullDevice   // it names your account, which isn't needed here
+            process.standardError = FileHandle.nullDevice
+            if (try? process.run()) != nil {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 30) { if process.isRunning { process.terminate() } }
+                process.waitUntilExit()
+            }
+            Task { @MainActor in
+                ["usage", "claudeCloud", "claudeThreads", "quietThreads"].forEach { lastRequest[$0] = nil }   // ask again right away
+                done(accessToken() != nil ? nil : "Claude Code couldn't renew its login. If you're online, run claude auth login in Terminal.")
+            }
+        }
+    }
+
+    /// Has Codex's own app server renew the login of one Codex login folder. It sends no message to a model.
+    /// `done` gets what went wrong, or nil.
+    @MainActor
+    static func renewCodexLogin(home: String, done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewCodex " + home, every: 60) == false else { return done(justRenewed) }
+        guard let cli = codexCLI else { return done("Hard refresh needs Codex's codex command, and AgentSignal can't find it.") }
+        askCodex(#""method":"account/read","id":1,"params":{"refreshToken":true}"#, cli: cli, home: home) { _, _ in
+            ["codexLimits ", "codexCloud ", "codexThreads "].forEach { lastRequest[$0 + home] = nil }   // ask again right away
+            // The answer doesn't say whether it worked, but the saved token does. (An API key has none and never runs out.)
+            let token = codexTokens(home: home)?["access_token"] as? String
+            let short = home.replacingOccurrences(of: Paths.home, with: "~")
+            let command = short == "~/.codex" ? "codex login" : "CODEX_HOME=\(short) codex login"
+            done(token.map(isExpired) != true ? nil : "Codex couldn't renew its login. If you're online, run \(command) in Terminal.")
+        }
     }
 
     // MARK: Antigravity quota, only when you click refresh

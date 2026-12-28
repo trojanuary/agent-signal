@@ -136,7 +136,7 @@ final class Store {
         if claudeSignInExpired, !signInEnded {
             items.append(AttentionItem(id: "claude sign-in", symbol: "person.crop.circle.badge.exclamationmark",
                                        text: "Claude Code's sign-in has expired",
-                                       detail: "Run claude once in Terminal, then refresh. Click to copy: claude", action: .copy("claude")))
+                                       detail: "Right-click ↻ in Usage for a hard refresh, or run claude. Click to copy: claude", action: .copy("claude")))
         }
         if codexNeedsNode {
             items.append(AttentionItem(id: "codex needs node", symbol: "exclamationmark.triangle",
@@ -1897,6 +1897,7 @@ final class Store {
 
     func refreshUsageNow(_ only: AgentKind? = nil) {
         let agents: Set<AgentKind> = only.map { [$0] } ?? [.claude, .codex, .agy]
+        hardRefreshProblems = [:]
         refreshing.formUnion(agents)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.refreshing.subtract(agents) }
         if agents.contains(.codex) {
@@ -1915,6 +1916,43 @@ final class Store {
                 self.setUsage(windows, for: self.accountFor(agent: .agy, configDir: Paths.home + "/.gemini").id)
             }
         }
+    }
+
+    /// Why the last hard refresh couldn't renew a login, by config folder. The next refresh clears it.
+    var hardRefreshProblems: [String: String] = [:]
+
+    /// Hard refresh (hold or right-click ↻): Claude Code and Codex first renew their own logins, then everything is
+    /// asked again. Antigravity is just refreshed: its ↻ already runs agy itself.
+    func hardRefresh(_ only: AgentKind? = nil) {
+        guard Store.setupDone else { return }
+        let inUse = Set(usageAccounts.map(\.agent))
+        let agents = only.map { [$0] } ?? inUse
+        hardRefreshProblems = [:]
+        if agents.contains(.claude) {
+            refreshing.insert(.claude)
+            Online.renewClaudeLogin { [weak self] problem in
+                self?.refreshAfterRenewal(.claude, problems: [Paths.home + "/.claude": problem])
+            }
+        }
+        if agents.contains(.codex) {
+            refreshing.insert(.codex)
+            let homes = codexHomes
+            Task {
+                var problems: [String: String?] = [:]
+                for home in homes {
+                    problems[home] = await withCheckedContinuation { done in Online.renewCodexLogin(home: home) { done.resume(returning: $0) } }
+                }
+                refreshAfterRenewal(.codex, problems: problems)
+            }
+        }
+        if agents.contains(.agy) { refreshUsageNow(.agy) }
+    }
+
+    private func refreshAfterRenewal(_ agent: AgentKind, problems: [String: String?]) {
+        let others = hardRefreshProblems
+        refreshUsageNow(agent)
+        fetchCloudSessions(now: true)
+        hardRefreshProblems = others.merging(problems.compactMapValues { $0 }) { $1 }
     }
 
     /// Live Claude limits from Anthropic (see Online.swift). On unless turned off in Settings.
