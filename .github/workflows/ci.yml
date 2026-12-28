@@ -16,17 +16,41 @@ permissions:
   contents: read
 
 jobs:
+  # Runs on Linux, which starts right away. Changes that only touch docs stop here and never wait for a Mac.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      needs-mac: ${{ steps.changes.outputs.needs-mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for secrets and personal data
+        run: scripts/check-leaks.sh
+
+      - name: See if anything besides docs changed
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          files=$(git diff --name-only "$BASE" HEAD)
+          echo "$files"
+          if grep -qvE '^docs/|\.md$' <<<"$files"; then echo "needs-mac=true" >> "$GITHUB_OUTPUT"; fi
+
+  # Runs on a NoMac Mac (nomac.app/ci, paid per minute), because GitHub is so short of Macs that many
+  # runs there never start. Pull requests from forks use GitHub's free Macs, so they can't spend our credit.
   test:
-    runs-on: macos-26
+    needs: check
+    if: needs.check.outputs.needs-mac == 'true'
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-26' || 'nomac' }}
     env:
       AGENTSIGNAL_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Check for secrets and personal data
-        run: scripts/check-leaks.sh
 
       - name: Build
         run: swift build
@@ -48,12 +72,10 @@ jobs:
         if: always()
         run: if [ -f build/TEST-REPORT.md ]; then cat build/TEST-REPORT.md >> "$GITHUB_STEP_SUMMARY"; fi
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Build the app and DMG
         run: |
+          python3 -m venv "$RUNNER_TEMP/python"   # the Mac's own Python; setup-python only works on GitHub's Macs
+          export PATH="$RUNNER_TEMP/python/bin:$PATH"
           pip install dmgbuild==2.0.0
           scripts/build-app.sh
           scripts/make-dmg.sh
