@@ -250,6 +250,15 @@ Open it with the **⤢** expand button in the popover, or ⌘O. It shows everyth
 - **Usage by account** along the bottom, with **Refresh**. Click its title to fold the cards away; folded, it
   shows the fullest limit (for example "highest: Claude · Personal 92% weekly fable").
 
+## Updates
+
+When a new version is out, an **Update available** badge appears next to the name in the popover and
+the main window. Click it: AgentSignal downloads the new version, checks that it's signed by the same
+developer, puts it in place of the old one and reopens. Your agents keep running and your data stays.
+
+If that doesn't work, the badge changes to **Download update** and opens the download page instead; hover
+over it to see why. **Settings → Updates** shows your version, checks right away, or turns the checks off.
+
 ## Starting and tracking sessions
 
 **+ New** offers a new session, a new project or a new account. The **New session** sheet has

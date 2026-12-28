@@ -305,6 +305,7 @@ struct SetupView: View {
             store.fetchLiveClaudeUsage(now: true)
             store.fetchLiveCodexUsage(now: true)
             store.fetchCloudSessions(now: true)
+            Updater.shared.check(now: true)
             store.checkSignInEnds()
             store.askForNotifications()
         }

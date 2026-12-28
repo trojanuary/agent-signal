@@ -21,6 +21,7 @@ Anything that breaks one of the promises in [Privacy and safety](docs/privacy.md
 - a login token being saved, logged, refreshed or sent anywhere other than its own service;
 - a hook that can block or break an agent, or run something other than AgentSignal;
 - the Allow or Deny buttons answering a prompt they weren't clicked for;
+- an update installing anything not signed by AgentSignal's developer;
 - AgentSignal changing a file it doesn't list in "What it changes on your Mac".
 
 ## Checking a download

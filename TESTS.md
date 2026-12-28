@@ -214,6 +214,18 @@ the real Codex CLI.
 | L09 | A second Codex login folder in the same Business workspace adds no extra card. | ✅ |
 | L10 | Two days before Claude Code's sign-in ends, Attention says so and clicking copies `claude auth login`; ten days before, nothing. Read on this Mac only. | ✅ |
 
+### Updates (`UpdaterTests`)
+GitHub is a fake server, and the swap runs on a tiny made-up app and DMG.
+
+| Test | Checks | Result |
+| --- | --- | --- |
+| V01 | Versions are compared as numbers (0.10.0 is newer than 0.9.1), and a pre-release is offered the real release. | ✅ |
+| V02 | A newer release shows the badge. The request carries no login and is sent at most once an hour. | ✅ |
+| V03 | The release you already have shows nothing. | ✅ |
+| V04 | Nothing is asked for a build of your own, with the check turned off, or before the setup window's Start. | ✅ |
+| V05 | The app in the DMG takes the old one's place. | ✅ |
+| V06 | Another signer, another version, a changed app or a broken download is refused, and the old app stays as it was. | ✅ |
+
 ### Safety promises (`SafetyTests`)
 These scan the app's source code, so a future change that breaks a promise fails the suite.
 
@@ -225,7 +237,7 @@ These scan the app's source code, so a future change that breaks a promise fails
 | X04 | Antigravity is only started plainly in a terminal, or as `agy -p /usage` from one place: `refreshUsageNow`, which only the refresh buttons call. | ✅ |
 | X05 | Tests only use the fake folders. | ✅ |
 | X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
-| X06 | The only requests are plain GETs for Claude usage and Claude cloud sessions, plus Codex's own `codex cloud list`. Codex's login file is never read. The Claude login is never refreshed or changed. | ✅ |
+| X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, plus Codex's own `codex cloud list`. Codex's login file is never read. The Claude login is never refreshed or changed. | ✅ |
 
 ### Display text (`FormattingTests`)
 | Test | Checks | Result |

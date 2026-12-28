@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage("agyUsage") private var agyUsage = false
     @AppStorage("appearance") private var appearance = "dark"
     @AppStorage("limitAlerts") private var limitAlerts = true
+    @AppStorage("updateCheck") private var updateCheck = true
     @State private var answerFromMenuBar = FileManager.default.fileExists(atPath: Paths.answerPermissions.path)
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var message = ""
@@ -122,6 +123,30 @@ struct SettingsView: View {
                 Picker("Terminal for new and resumed sessions", selection: $terminal) {
                     Text("Terminal").tag("terminal")
                     Text("Ghostty").tag("ghostty")
+                }
+            }
+
+            Section(header: Text("Updates").capsLabel()) {
+                Toggle(isOn: $updateCheck) {
+                    VStack(alignment: .leading) {
+                        Text("Check for updates")
+                        Text("Every hour, asks GitHub for AgentSignal's latest release. Nothing about you is sent. A newer one shows an \"Update available\" badge; it's only downloaded and installed when you click it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: updateCheck) { _, on in if on { Updater.shared.check(now: true) } else { Updater.shared.release = nil } }
+                HStack {
+                    if Updater.version == "0.0.0" {
+                        Text("You built this copy yourself, so it isn't updated.").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Version \(Updater.version)")
+                        UpdateBadge()
+                        Spacer()
+                        if let checked = Updater.shared.lastCheck {
+                            Text("Checked \(checked.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Button("Check now") { Updater.shared.check(now: true) }.disabled(!updateCheck)
+                    }
                 }
             }
 

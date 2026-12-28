@@ -390,6 +390,9 @@ struct MainWindow: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if Updater.shared.release != nil {
+            ToolbarItem(placement: .navigation) { UpdateBadge() }   // beside the window's title
+        }
         ToolbarItemGroup {
             Menu {
                 ForEach(["title", "agent", "account", "machine", "folder"], id: \.self) { c in
