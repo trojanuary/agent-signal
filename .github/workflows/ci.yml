@@ -72,12 +72,10 @@ jobs:
         if: always()
         run: if [ -f build/TEST-REPORT.md ]; then cat build/TEST-REPORT.md >> "$GITHUB_STEP_SUMMARY"; fi
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Build the app and DMG
         run: |
+          python3 -m venv "$RUNNER_TEMP/python"   # the Mac's own Python; setup-python only works on GitHub's Macs
+          export PATH="$RUNNER_TEMP/python/bin:$PATH"
           pip install dmgbuild==2.0.0
           scripts/build-app.sh
           scripts/make-dmg.sh
