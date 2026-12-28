@@ -91,7 +91,7 @@ the program renews its own login, and then checks everything again. It sends no 
 and uses none of your limits. If the sign-in itself has ended, the card tells you which command to run.
 
 <p align="center">
-  <img src="docs/images/hard-refresh.png" width="640" alt="The Usage tab with the menu of the Claude card's refresh button open: Hard refresh (run empty claude once in the background)">
+  <img src="docs/images/hard-refresh.png" width="640" alt="The Usage tab with the menu of the Claude card's refresh button open: Hard refresh. Runs empty claude once in the background">
 </p>
 
 | | ↻ | Hard refresh |

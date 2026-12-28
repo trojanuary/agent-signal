@@ -240,7 +240,7 @@ Claude Code and Codex sign in with a token that runs out: Claude Code's after a 
 days. Only the program itself renews it, when it runs. If you've only used the Claude app for a while, for example,
 Claude's card says *"Limits and cloud sessions update again the next time Claude Code runs in Terminal, or hold ↻ for a hard refresh"*, and ↻ can't help.
 
-<p align="center"><img src="images/hard-refresh.png" width="480" alt="The menu of the Claude card's refresh button, open on Hard refresh (run empty claude once in the background)"></p>
+<p align="center"><img src="images/hard-refresh.png" width="480" alt="The menu of the Claude card's refresh button, open on Hard refresh: Runs empty claude once in the background"></p>
 
 Either of these starts one:
 

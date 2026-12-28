@@ -672,17 +672,25 @@ struct RefreshButton: View {
     }
 }
 
-/// "Hard refresh" in the menu of a refresh button, saying what it runs.
+/// "Hard refresh" in the menu of a refresh button, with what it runs on a second line.
 struct HardRefreshItem: View {
     @Environment(Store.self) private var store
     var agent: AgentKind? = nil
     var body: some View {
-        let command = switch agent {
-            case .claude: "claude"
-            case .codex: "codex"
-            default: "claude and codex"
+        Button { store.hardRefresh(agent) } label: { Text(AttributedString("Hard refresh\n") + whatItRuns) }
+    }
+
+    /// Small text with the commands in a code font. It's one styled text, because right-click menus only show a button's first Text.
+    private var whatItRuns: AttributedString {
+        let commands = switch agent {
+            case .claude: ["claude"]
+            case .codex: ["codex"]
+            default: ["claude", "codex"]
         }
-        Button("Hard refresh (run empty \(command) once in the background)") { store.hardRefresh(agent) }
+        var line = AttributedString("Runs empty \(commands.joined(separator: " and ")) once in the background")
+        line.font = .system(size: 11)
+        for command in commands { line[line.range(of: command)!].font = .system(size: 11, design: .monospaced) }
+        return line
     }
 }
 
