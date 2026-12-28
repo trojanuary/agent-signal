@@ -56,10 +56,25 @@ final class SafetyTests: AgentSignalTestCase {
         XCTAssertTrue(text.contains(#"["cloud", "list", "--json""#), "the only Codex command is the read-only list")
         XCTAssertEqual(text.components(separatedBy: "httpMethod").count, 2, "only plain GET requests, except listening to a Codex cloud session")
         // Reading the date the sign-in ends (refreshTokenExpiresAt) is fine; using the refresh token is not.
-        let withoutEndDate = text.replacingOccurrences(of: "refreshTokenExpiresAt", with: "")
-        XCTAssertFalse(withoutEndDate.contains("refresh_token") || withoutEndDate.contains("refreshToken"), "never refreshes the login")
+        // So is asking Codex's own app server to renew its login, for a hard refresh.
+        let rest = text.replacingOccurrences(of: "refreshTokenExpiresAt", with: "").replacingOccurrences(of: #""params":{"refreshToken":true}"#, with: "")
+        XCTAssertFalse(rest.contains("refresh_token") || rest.contains("refreshToken"), "never refreshes the login itself")
         XCTAssertTrue(text.contains(#""Claude Code-credentials""#))
         XCTAssertFalse(text.contains("add-generic-password") || text.contains("delete-generic-password"), "never changes the keychain")
+    }
+
+    func test_X07_aHardRefreshOnlyRunsWhenYouClickIt() {
+        let online = sources["Online.swift"] ?? "", store = sources["Store.swift"] ?? ""
+        XCTAssertTrue(online.contains(#"process.arguments = ["auth", "status"]"#), "the only claude command: it sends no message")
+        for renew in ["renewClaudeLogin", "renewCodexLogin"] {
+            let calls = sources.flatMap { file, text in text.components(separatedBy: "Online." + renew).dropFirst().map { _ in file } }
+            XCTAssertEqual(calls, ["Store.swift"], "\(renew) is called from one place")
+            let hardRefresh = store.components(separatedBy: "func hardRefresh(")[1].components(separatedBy: "\n    }\n")[0]
+            XCTAssertTrue(hardRefresh.contains("Online." + renew), "that place is hardRefresh")
+        }
+        for (file, text) in sources where text.replacingOccurrences(of: "func hardRefresh(", with: "").contains("hardRefresh(") {
+            XCTAssertEqual(file, "Cards.swift", "which only the hard refresh menu item calls, never a timer")
+        }
     }
 
     func test_X03_onlyTheseAntigravityPathsAreUsed() {

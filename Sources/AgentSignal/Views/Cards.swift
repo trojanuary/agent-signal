@@ -519,16 +519,21 @@ struct UsageCard: View {
             }
             if account.agent == .claude, account.configDir == Paths.home + "/.claude" {
                 if store.claudeSignInExpired {
-                    Label("Claude Code's sign-in has expired, so these numbers can't update. Run claude once in Terminal, then click ↻.",
+                    Label("Claude Code's sign-in has expired, so these numbers can't update. Hold ↻ for a hard refresh, or run claude once in Terminal and click ↻.",
                           systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if store.claudeUsagePaused || store.claudeCloudPaused {
                     let waiting = !store.claudeCloudPaused ? "Limits" : !store.claudeUsagePaused ? "Cloud sessions" : "Limits and cloud sessions"
-                    Text("\(waiting) update again the next time Claude Code runs in Terminal. Using only the Claude app doesn't count.")
+                    Text("\(waiting) update again the next time Claude Code runs in Terminal, or hold ↻ for a hard refresh.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            if let problem = store.hardRefreshProblems[account.configDir] {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if account.currentUsage.isEmpty, accessAsk {
                 accessBanner
@@ -642,20 +647,50 @@ struct UsageCard: View {
 }
 
 /// ↻ that spins while a refresh is under way.
-/// ↻ for one agent's card, or (agent nil) for all of them.
+/// ↻ for one agent's card, or (agent nil) for all of them. Hold or right-click it for a hard refresh.
 struct RefreshButton: View {
     @Environment(Store.self) private var store
     var agent: AgentKind? = nil
     var body: some View {
         let spinning = agent.map { store.refreshing.contains($0) } ?? !store.refreshing.isEmpty
-        Button { store.refreshUsageNow(agent) } label: {
-            Image(systemName: "arrow.clockwise")
-                .rotationEffect(.degrees(spinning ? 360 : 0))
-                .animation(spinning ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: spinning)
+        let icon = Image(systemName: "arrow.clockwise")
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(spinning ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: spinning)
+        Group {
+            if agent == .agy {
+                Button { store.refreshUsageNow(.agy) } label: { icon }
+                    .help("Refresh Antigravity usage now. This already runs agy, so it has no hard refresh")
+            } else {
+                Menu { HardRefreshItem(agent: agent) } label: { icon } primaryAction: { store.refreshUsageNow(agent) }
+                    .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+                    .contextMenu { HardRefreshItem(agent: agent) }
+                    .help("Refresh \(agent?.displayName ?? "all") usage now. Hold or right-click for a hard refresh")
+            }
         }
         .buttonStyle(.plain).foregroundStyle(spinning ? Theme.text : Theme.secondaryText)
         .disabled(spinning)
-        .help(agent == nil ? "Refresh all usage now" : "Refresh \(agent!.displayName) usage now")
+    }
+}
+
+/// "Hard refresh" in the menu of a refresh button, with what it runs on a second line.
+struct HardRefreshItem: View {
+    @Environment(Store.self) private var store
+    var agent: AgentKind? = nil
+    var body: some View {
+        Button { store.hardRefresh(agent) } label: { Text(AttributedString("Hard refresh\n") + whatItRuns) }
+    }
+
+    /// Small text with the commands in a code font. It's one styled text, because right-click menus only show a button's first Text.
+    private var whatItRuns: AttributedString {
+        let commands = switch agent {
+            case .claude: ["claude"]
+            case .codex: ["codex"]
+            default: ["claude", "codex"]
+        }
+        var line = AttributedString("Runs empty \(commands.joined(separator: " and ")) once in the background")
+        line.font = .system(size: 11)
+        for command in commands { line[line.range(of: command)!].font = .system(size: 11, design: .monospaced) }
+        return line
     }
 }
 

@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**616 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-27.
+**638 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-28.
 
 ## What each test checks
 
@@ -241,7 +241,8 @@ These scan the app's source code, so a future change that breaks a promise fails
 | X04 | Antigravity is only started plainly in a terminal, or as `agy -p /usage` from one place: `refreshUsageNow`, which only the refresh buttons call. | ✅ |
 | X05 | Tests only use the fake folders. | ✅ |
 | X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
-| X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, and Codex cloud sessions with the one POST that listens to them, plus Codex's own `codex cloud list`. Codex's login is only used for Codex cloud sessions, once you turn them on. The Claude login is never refreshed or changed. | ✅ |
+| X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, and Codex cloud sessions with the one POST that listens to them, plus Codex's own `codex cloud list`. Codex's login is only used for Codex cloud sessions, once you turn them on. The Claude login is never refreshed or changed by AgentSignal. | ✅ |
+| X07 | A hard refresh only runs `claude auth status` and Codex's own app server, from one place that only the hard refresh menu item calls. | ✅ |
 
 ### Display text (`FormattingTests`)
 | Test | Checks | Result |
@@ -272,6 +273,7 @@ above each test tells its story.
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
 | `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 0 |
+| `HardRefreshTests` | Logins that ran out: Claude Code and Codex renew them, or can't, and nothing runs unless you click | 11 | 0 |
 | `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 0 |
 | `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 0 |
 | `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 0 |
@@ -285,7 +287,7 @@ above each test tells its story.
 
 ## Known issues
 
-11 of the 416 scenarios show something that is wrong today. Each has a line such as
+11 of the 427 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
 

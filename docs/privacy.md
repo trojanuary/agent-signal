@@ -26,13 +26,17 @@ from the first request:
   "Claude Code-credentials" (or `~/.claude/.credentials.json` if Claude Code keeps it there).
   macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
   logged, refreshed or sent anywhere else.
+- **A hard refresh has the agent renew its own login.** Only when you pick
+  [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude auth status`, or asks
+  Codex's own `codex app-server` to renew its login. Those programs go online themselves and save the new login
+  where they always do. AgentSignal never handles the part of the login that renews it, and no message is sent to a model.
 - **Your Codex login is only sent if you turn on Codex cloud sessions**, and only to OpenAI. The other
   Codex checks go through Codex's own program, just as if you ran it yourself.
 - **All in one file.** Every network request AgentSignal makes itself is in
   `Sources/AgentSignal/Online.swift`, and a test fails if networking appears anywhere else. The two
   Codex checks are different: that file starts Codex's own `codex app-server` and `codex cloud
   list`, and those programs go online with Codex's login. AgentSignal can't see what they send,
-  just as it can't when you run them yourself.
+  just as it can't when you run them yourself. The same goes for the programs a hard refresh runs.
 - **Links you click** (Open on a cloud session, for example) open claude.ai or chatgpt.com in your
   browser. AgentSignal itself sends nothing there.
 - These aren't official, documented APIs, so they could change. If one stops answering, AgentSignal
@@ -53,7 +57,7 @@ Codex has no command that lists cloud sessions any more, and OpenAI has no docum
 If you turn on **Codex cloud sessions**, AgentSignal asks the server that the Codex app itself uses:
 
 - It reads the access token from each Codex login folder's `auth.json` at the moment of a request and
-  sends it only to `codex-cloud-backend.chatgpt.com`. It's never saved, logged or refreshed.
+  sends it only to `codex-cloud-backend.chatgpt.com`. It's never saved, logged or refreshed by AgentSignal.
 - It only listens. It can't answer an approval, and hanging up doesn't interrupt the session. The
   question itself passes through AgentSignal, which looks at its kind and drops it.
 - It can stop working with any change OpenAI makes. OpenAI's terms don't mention this use, so there may

@@ -62,7 +62,8 @@ export AGENTSIGNAL_SUPPORT=/tmp/agentsignal-demo AGENTSIGNAL_HOME=/Users/you AGE
 ```
 
 `AGENTSIGNAL_OFFLINE=1` turns off every online check. Add `AGENTSIGNAL_DEMO_UNREAD=1` for blue unread
-dots, or `AGENTSIGNAL_DEMO_BLOCKED=1` for the "pop-ups blocked" item. Run the demo from
+dots, `AGENTSIGNAL_DEMO_BLOCKED=1` for the "pop-ups blocked" item, or `AGENTSIGNAL_DEMO_PAUSED=1` for a Claude
+card that waits for its login. Run the demo from
 `.build/release/AgentSignal`, not from an app bundle, so macOS never sees a second AgentSignal.
 
 `hero.gif` is a screen recording of the demo (`screencapture -v` of the whole screen, with
@@ -88,7 +89,8 @@ with `-popoverMode agents`, `projects` or `usage` after the binary's name.
 These keep AgentSignal safe to run next to your logins. `SafetyTests` enforces most of them.
 
 - All network access stays in `Sources/AgentSignal/Online.swift`, and every request is read-only.
-- Never store, log or refresh a login token. Read it at the moment of a request only.
+- Never store, log or refresh a login token. Read it at the moment of a request only. A hard refresh runs the
+  agent's own program to renew it, and only when the user clicks.
 - Never read Antigravity's login or talk to its local server.
 - Hooks should exit promptly with success. Only opt-in permission prompts may wait for an answer, with a timeout.
 - New fields in saved data must be `Optional`, so older `data.json` files still load.
