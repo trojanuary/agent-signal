@@ -120,7 +120,7 @@ import XCTest
         OpenCode.isRunning = { false }; tick(); expect("Deploy: stopped")
         restart(); tick(); expect("Deploy: stopped")
         OpenCode.isRunning = { true }; row("o1", updated: -0.05, title: "Deploy"); tick(); expect("Deploy: working")
-        row("o1", idle: 0, title: "Deploy"); tick(); expect("Deploy: finished")
+        row("o1", updated: -0.05, idle: -0.05, title: "Deploy"); tick(); expect("Deploy: finished")   // later than "working", not in the same millisecond
     }
 
     // Yesterday's finished and archived sessions are not brought in; using one of them again adds it once.
