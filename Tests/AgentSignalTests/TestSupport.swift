@@ -51,6 +51,18 @@ class AgentSignalTestCase: XCTestCase {
         appendRaw(try! encoder.encode(event))
     }
 
+    /// A time this many seconds from now, as agents write it. Use these two for every time a test gives the app:
+    /// a fixed date works until that day has passed, and then the test fails for no reason.
+    func isoTime(in seconds: Double) -> String { ISO8601DateFormatter.withFractions.string(from: Date() + seconds) }
+
+    /// The same in this Mac's own time, for logs like "2026-12-13 08:52".
+    func localTime(in seconds: Double, _ format: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter.string(from: Date() + seconds)
+    }
+
     func appendRaw(_ line: Data) {
         var line = line
         line.append(0x0A)

@@ -6,9 +6,9 @@ import XCTest
 final class UsageTests: AgentSignalTestCase {
     let now = Date()
 
-    private func rolloutLine(primary: String?, secondary: String?, plan: String = "pro", time: String = "2026-12-05T23:38:08.123Z") -> String {
+    private func rolloutLine(primary: String?, secondary: String?, plan: String = "pro", daysAgo: Double = 0) -> String {
         """
-        {"timestamp":"\(time)","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":\(primary ?? "null"),"secondary":\(secondary ?? "null"),"plan_type":"\(plan)"}}}
+        {"timestamp":"\(isoTime(in: -daysAgo * 86400))","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":\(primary ?? "null"),"secondary":\(secondary ?? "null"),"plan_type":"\(plan)"}}}
         """
     }
 
@@ -69,10 +69,10 @@ final class UsageTests: AgentSignalTestCase {
         TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "pro"))"}}"#, to: home + "/auth.json")
         TestEnv.write(#"{"tokens":{}}"#, to: TestEnv.home + "/.codex-work/auth.json")
         TestEnv.write(meta("biz123") + rolloutLine(primary: window(40, minutes: 10080, resetsIn: 86400), secondary: nil,
-                                                   plan: "self_serve_business_prolite", time: "2026-12-06T03:12:55Z"),
+                                                   plan: "self_serve_business_prolite", daysAgo: 1),
                       to: home + "/sessions/2026/12/05/rollout-biz.jsonl")
         TestEnv.write(meta("me456") + rolloutLine(primary: window(12, minutes: 10080, resetsIn: 86400), secondary: nil,
-                                                  plan: "pro", time: "2026-12-04T22:32:16Z"),
+                                                  plan: "pro", daysAgo: 2),
                       to: home + "/sessions/2026/12/04/rollout-me.jsonl")
 
         let store = Store(live: false)
@@ -94,9 +94,9 @@ final class UsageTests: AgentSignalTestCase {
     func test_U22_changingPlansKeepsOneCodexAccount() throws {
         let home = TestEnv.home + "/.codex"
         TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "prolite"))"}}"#, to: home + "/auth.json")
-        TestEnv.write(rolloutLine(primary: window(95, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "pro", time: "2026-12-18T20:32:00Z"),
+        TestEnv.write(rolloutLine(primary: window(95, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "pro", daysAgo: 4),
                       to: home + "/sessions/2026/12/18/rollout-pro.jsonl")
-        TestEnv.write(rolloutLine(primary: window(93, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "prolite", time: "2026-12-22T13:42:00Z"),
+        TestEnv.write(rolloutLine(primary: window(93, minutes: 10080, resetsIn: 86400), secondary: nil, plan: "prolite", daysAgo: 0),
                       to: home + "/sessions/2026/12/22/rollout-prolite.jsonl")
 
         let store = Store(live: false)
@@ -201,11 +201,11 @@ final class UsageTests: AgentSignalTestCase {
         let home = TestEnv.home + "/.codex"
         TestEnv.write(#"{"tokens":{"id_token":"\#(fakeJWT(email: "me@example.com", plan: "pro"))"}}"#, to: home + "/auth.json")
         // Today's chat has the real numbers...
-        TestEnv.write(meta("w") + rolloutLine(primary: window(40, minutes: 10080, resetsIn: 86400), secondary: nil, time: "2026-12-06T03:12:55Z"),
+        TestEnv.write(meta("w") + rolloutLine(primary: window(40, minutes: 10080, resetsIn: 86400), secondary: nil),
                       to: home + "/sessions/2026/12/05/rollout-today.jsonl")
         // ...then you open a thread from November; Codex touches its file, which holds old limits.
         Thread.sleep(forTimeInterval: 0.05)
-        TestEnv.write(meta("w") + rolloutLine(primary: window(12, minutes: 10080, resetsIn: 86400), secondary: nil, time: "2026-11-23T05:26:00Z"),
+        TestEnv.write(meta("w") + rolloutLine(primary: window(12, minutes: 10080, resetsIn: 86400), secondary: nil, daysAgo: 14),
                       to: home + "/sessions/2026/11/22/rollout-old.jsonl")
 
         let store = Store(live: false)
@@ -216,11 +216,12 @@ final class UsageTests: AgentSignalTestCase {
     func test_U13_claudeLimitsFromClaudeCodesOwnCopy() throws {
         // ~/.claude.json keeps the last limits Claude Code fetched; fetchedAtMs says how old they are.
         let resets = Int(now.timeIntervalSince1970) + 3600
-        let json = #"{"cachedUsageUtilization":{"fetchedAtMs":1764000000000,"utilization":{"five_hour":null,"seven_day":{"utilization":51,"resets_at":\#(resets)}}}}"#
+        let fetched = Int(now.timeIntervalSince1970) - 600
+        let json = #"{"cachedUsageUtilization":{"fetchedAtMs":\#(fetched * 1000),"utilization":{"five_hour":null,"seven_day":{"utilization":51,"resets_at":\#(resets)}}}}"#
         let parsed = try XCTUnwrap(Store.parseClaudeCachedUsage(Data(json.utf8), now: now))
         XCTAssertEqual(parsed.windows.map(\.name), ["Weekly"])
         XCTAssertEqual(parsed.windows.first?.usedPercent, 51)
-        XCTAssertEqual(parsed.asOf, Date(timeIntervalSince1970: 1_764_000_000))
+        XCTAssertEqual(parsed.asOf, Date(timeIntervalSince1970: Double(fetched)))
     }
 
     func test_U14_codexChatCountsForTheWorkspaceItsLatestLimitsWereFor() throws {
@@ -249,9 +250,10 @@ final class UsageTests: AgentSignalTestCase {
     }
 
     func test_U16_codexAppServerLimitsAreRead() {
+        let resets = Int(now.timeIntervalSince1970) + 86400
         let result: [String: Any] = [
             "rateLimits": ["limitId": "codex", "planType": "self_serve_business_prolite",
-                           "primary": ["usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1797029303],
+                           "primary": ["usedPercent": 40, "windowDurationMins": 10080, "resetsAt": resets],
                            "secondary": NSNull()],
             "rateLimitsByLimitId": ["codex": ["limitId": "codex", "primary": ["usedPercent": 40, "windowDurationMins": 10080]]],
         ]
@@ -259,7 +261,7 @@ final class UsageTests: AgentSignalTestCase {
         XCTAssertEqual(parsed?.plan, "self_serve_business_prolite")
         XCTAssertEqual(parsed?.windows.map(\.name), ["Weekly"], "only the windows it has, and the same limit isn't listed twice")
         XCTAssertEqual(parsed?.windows.first?.usedPercent, 40)
-        XCTAssertEqual(parsed?.windows.first?.resetsAt, Date(timeIntervalSince1970: 1797029303))
+        XCTAssertEqual(parsed?.windows.first?.resetsAt, Date(timeIntervalSince1970: Double(resets)))
 
         let two: [String: Any] = ["rateLimits": ["primary": ["usedPercent": 12, "windowDurationMins": 300],
                                                  "secondary": ["usedPercent": 55, "windowDurationMins": 10080], "planType": "pro"]]
@@ -270,9 +272,9 @@ final class UsageTests: AgentSignalTestCase {
         // What agy hands its status line command (see antigravity.google/docs/cli/statusline).
         let payload = #"""
             {"session_id":"a1","email":"secret@example.com","plan_tier":"google_ai_pro","cwd":"/work/app",
-             "quota":{"gemini-weekly":{"remaining_fraction":0.9378,"reset_time":"2030-07-06T07:50:32Z","reset_in_seconds":560580},
+             "quota":{"gemini-weekly":{"remaining_fraction":0.9378,"reset_time":"\#(isoTime(in: 560_580))","reset_in_seconds":560580},
                       "gemini-5h":{"remaining_fraction":0.25,"reset_time":"1970-01-01T00:00:00Z"},
-                      "claude-gpt-weekly":{"remaining_fraction":0.5,"reset_time":"2030-07-01T10:00:00Z"}}}
+                      "claude-gpt-weekly":{"remaining_fraction":0.5,"reset_time":"\#(isoTime(in: 86400))"}}}
             """#
         let result = runBinary(["statusline", "agy"], stdin: payload)
         XCTAssertEqual(result.code, 0)
@@ -290,7 +292,7 @@ final class UsageTests: AgentSignalTestCase {
         XCTAssertEqual(agy?.usage.first { $0.name == "5-hour" }?.usedPercent, 75)
         XCTAssertNotNil(agy?.usage.first { $0.name == "Weekly" }?.resetsAt)
         XCTAssertNil(agy?.usage.first { $0.name == "5-hour" }?.resetsAt, "agy's 1970 placeholder means no reset time")
-        let unused = Store.agyWindows(.object(["gemini-weekly": .object(["remaining_fraction": .number(1), "reset_time": .string("2030-07-06T07:50:32Z")])]))
+        let unused = Store.agyWindows(.object(["gemini-weekly": .object(["remaining_fraction": .number(1), "reset_time": .string(isoTime(in: 7 * 86400))])]))
         XCTAssertNil(unused.first?.resetsAt, "an unused window's reset time just moves with the clock, so none is shown")
         XCTAssertFalse((try? String(contentsOf: Paths.data))?.contains("secret@example.com") ?? true, "the email is never saved")
     }

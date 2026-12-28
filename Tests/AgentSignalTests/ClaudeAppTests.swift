@@ -130,17 +130,21 @@ final class ClaudeAppTests: AgentSignalTestCase {
         XCTAssertNil(agentFS.first?.lastCommand)
 
         // The Claude app's log notes each command a cloud session runs on this Mac: the card shows when the last one was.
+        let logFormat = "yyyy-MM-dd HH:mm:ss"
+        let lastRun = localTime(in: -3600, logFormat)
         TestEnv.write("""
-            2026-12-10 00:47:34 [info] [remote-bash] vmUser=rcw-new mounts=AgentFS:rw+hide cmdLen=231
-            2026-12-10 08:48:40 [info] [remote-bash] vmUser=rcw-again mounts=AgentFS:rw+hide,Downloads:rw+hide cmdLen=491
-            2026-12-10 09:00:00 [info] [remote-bash] vmUser=rcw-someoneelse mounts=Other:rw+hide cmdLen=5
-            2026-12-10 09:01:00 [info] [remote-tools-device] served get_device_info
+            \(localTime(in: -8 * 3600, logFormat)) [info] [remote-bash] vmUser=rcw-new mounts=AgentFS:rw+hide cmdLen=231
+            \(lastRun) [info] [remote-bash] vmUser=rcw-again mounts=AgentFS:rw+hide,Downloads:rw+hide cmdLen=491
+            \(localTime(in: -120, logFormat)) [info] [remote-bash] vmUser=rcw-someoneelse mounts=Other:rw+hide cmdLen=5
+            \(localTime(in: -60, logFormat)) [info] [remote-tools-device] served get_device_info
 
             """, to: TestEnv.home + "/Library/Logs/Claude/main.log")
         store.syncClaudeProjects()
         let card = store.sessions(status: .untracked).first { $0.title == "AgentFS" }
         XCTAssertEqual(card?.lastReport, "2 cloud sessions use this folder · last ran a command here")
-        XCTAssertEqual(card?.lastCommand, DateComponents(calendar: .current, year: 2026, month: 12, day: 10, hour: 8, minute: 48, second: 40).date)
+        let formatter = DateFormatter()
+        formatter.dateFormat = logFormat
+        XCTAssertEqual(card?.lastCommand.map(formatter.string), lastRun)
 
         // A removed one stays gone.
         store.remove(store.sessions(status: .untracked).first { $0.title == "Old2" }!)

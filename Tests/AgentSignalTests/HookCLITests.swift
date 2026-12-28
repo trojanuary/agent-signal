@@ -73,7 +73,7 @@ final class HookCLITests: AgentSignalTestCase {
     }
 
     func test_C09_statusLineRecordsLimitsAndPrintsNothingByItself() {
-        let input = #"{"session_id":"s","rate_limits":{"five_hour":{"used_percentage":5,"resets_at":1999999999}}}"#
+        let input = #"{"session_id":"s","rate_limits":{"five_hour":{"used_percentage":5,"resets_at":\#(Int(Date().timeIntervalSince1970) + 3600)}}}"#
         let result = runBinary(["statusline"], stdin: input)
         XCTAssertEqual(result.code, 0)
         XCTAssertEqual(pendingEvents().first?.event, "StatusLine")
