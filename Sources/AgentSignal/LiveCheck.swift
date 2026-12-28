@@ -12,14 +12,19 @@ enum LiveCheck {
         print("AgentSignal live checks (your real logins; nothing secret is printed)\n")
 
         // Claude
-        wait("Claude live usage") { finish in
-            Online.fetchClaudeUsage(now: true) { windows in
-                finish(!windows.isEmpty, "\(windows.count) usage windows")
+        if let problem = Online.claudeLoginProblem() {
+            report("Claude live usage", false, problem)
+            report("Claude cloud sessions", false, problem)
+        } else {
+            wait("Claude live usage") { finish in
+                Online.fetchClaudeUsage(now: true, refused: { finish(false, "Anthropic refused the sign-in") }) { windows in
+                    finish(!windows.isEmpty, "\(windows.count) usage windows")
+                }
             }
-        }
-        wait("Claude cloud sessions") { finish in
-            Online.fetchClaudeCloudSessions(now: true) { sessions in
-                finish(true, "\(sessions.count) sessions")
+            wait("Claude cloud sessions") { finish in
+                Online.fetchClaudeCloudSessions(now: true) { sessions in
+                    finish(true, "\(sessions.count) sessions")
+                }
             }
         }
         let appSessions = ClaudeApp.recentSessions(hours: 24 * 7)

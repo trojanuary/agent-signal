@@ -46,7 +46,7 @@ final class HardRefreshTests: ReplayTestCase {
 
         store.refreshUsageNow()
         pause(0.5)
-        XCTAssertTrue(store.claudeUsagePaused)
+        XCTAssertTrue(store.claudeUsagePaused && store.claudeCloudPaused)
         XCTAssertEqual(runs, [], "↻ never runs claude")
         XCTAssertTrue(FakeServer.requests.isEmpty, "and never sends an old token")
 
@@ -54,7 +54,7 @@ final class HardRefreshTests: ReplayTestCase {
         XCTAssertTrue(store.refreshing.contains(.claude), "↻ spins while Claude Code runs")
         XCTAssertTrue(waitFor { self.claudeWeekly == 61 && self.card("cloud1") != nil }, "though ↻ was clicked seconds ago")
         XCTAssertEqual(runs, ["claude auth status"], "it signs nothing in and sends no message")
-        XCTAssertFalse(store.claudeUsagePaused, "the note on the card goes away")
+        XCTAssertFalse(store.claudeUsagePaused || store.claudeCloudPaused, "the note on the card goes away")
         XCTAssertEqual(store.hardRefreshProblems, [:])
         XCTAssertTrue(FakeServer.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer renewed" })
         expect("Fix the login page: working")

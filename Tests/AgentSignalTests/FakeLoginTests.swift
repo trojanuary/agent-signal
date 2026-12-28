@@ -65,7 +65,23 @@ final class FakeLoginTests: AgentSignalTestCase {
         pause(1)
         XCTAssertTrue(FakeServer.requests.isEmpty, "an old token is never sent; AgentSignal waits for Claude Code to renew it")
         XCTAssertTrue(store.claudeUsagePaused, "the card says why it isn't updating")
+        XCTAssertTrue(store.claudeCloudPaused, "and that cloud sessions wait too")
+        XCTAssertTrue(Online.claudeLoginProblem()?.contains("expired") == true, "AgentSignal check says so instead of \"no answer\"")
         XCTAssertFalse(store.attention.contains { $0.id.hasPrefix("claude sign-in") }, "it happens every day, so it's no alert")
+    }
+
+    func test_L15_cloudSessionsResumeOnceTheTokenIsRenewed() {
+        fakeClaudeLogin(expiresIn: -60)
+        let store = Store(live: false)
+        store.fetchCloudSessions(now: true)
+        XCTAssertTrue(store.claudeCloudPaused)
+
+        fakeClaudeLogin(expiresIn: 3600)
+        FakeServer.routes["/v1/code/sessions"] = (200, #"{"data":[]}"#)
+        Online.lastRequest = [:]
+        store.fetchCloudSessions(now: true)
+        XCTAssertTrue(waitFor { !store.claudeCloudPaused }, "the note goes away with the first answer")
+        XCTAssertNil(Online.claudeLoginProblem())
     }
 
     func test_L12_nothingIsSentBeforeSetupIsDone() {

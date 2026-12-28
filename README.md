@@ -91,7 +91,7 @@ the program renews its own login, and then checks everything again. It sends no 
 and uses none of your limits. If the sign-in itself has ended, the card tells you which command to run.
 
 <p align="center">
-  <img src="docs/images/hard-refresh.png" width="640" alt="The Usage tab with the menu of the Claude card's refresh button open: Hard refresh. Runs Claude Code once in the background so it renews its login, then checks again. Sends no message and uses none of your limits. The card says it updates again the next time Claude Code runs, with a Hard refresh button">
+  <img src="docs/images/hard-refresh.png" width="640" alt="The Usage tab with the menu of the Claude card's refresh button open: Hard refresh. Runs Claude Code once in the background so it renews its login, then checks again. Sends no message and uses none of your limits. The card says limits and cloud sessions update again the next time Claude Code runs, with a Hard refresh button">
 </p>
 
 | | ↻ | Hard refresh |

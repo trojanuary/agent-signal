@@ -86,6 +86,8 @@ final class Store {
     /// Claude Code hasn't run for a few hours, so its access token is old and live usage waits for it.
     /// Happens every day and fixes itself, so the usage card mentions it and Attention doesn't.
     var claudeUsagePaused = false
+    /// The same for the cloud session list: Claude cloud cards keep their last status until then.
+    var claudeCloudPaused = false
     /// Codex was installed with npm and its `node` can't be found, so it can't start.
     var codexNeedsNode = false { didSet { if !codexNeedsNode { forgetHidden("codex needs node") } } }
 
@@ -1087,8 +1089,15 @@ final class Store {
 
     /// Asks for the cloud session lists (each at most every 2 minutes). On unless turned off in Settings.
     func fetchCloudSessions(now: Bool = false) {
-        guard Store.setupDone, UserDefaults.standard.object(forKey: "cloudSessions") as? Bool ?? true else { return }
-        Online.fetchClaudeCloudSessions(now: now) { [weak self] in self?.syncCloud($0, agent: .claude, home: Paths.home + "/.claude") }
+        guard Store.setupDone, UserDefaults.standard.object(forKey: "cloudSessions") as? Bool ?? true else {
+            if claudeCloudPaused { claudeCloudPaused = false }
+            return
+        }
+        Online.fetchClaudeCloudSessions(now: now, paused: { claudeCloudPaused = true }) { [weak self] sessions in
+            guard let self else { return }
+            if self.claudeCloudPaused { self.claudeCloudPaused = false }
+            self.syncCloud(sessions, agent: .claude, home: Paths.home + "/.claude")
+        }
         fetchProjectThreads(now: now)
         for home in codexHomes {
             let done: @MainActor ([Online.CloudSession]?, Bool) -> Void = { [weak self] tasks, signInNeeded in

@@ -15,7 +15,7 @@ enum Demo {
     /// AGENTSIGNAL_DEMO_OLD=1 makes two sessions long-stopped, for the reminder with Show and Hide;
     /// AGENTSIGNAL_DEMO_SNOOZE=1 snoozes the waiting session for an hour;
     /// AGENTSIGNAL_DEMO_UPDATE=1 shows the "Update available" badge;
-    /// AGENTSIGNAL_DEMO_PAUSED=1 makes Claude's usage wait for Claude Code to renew its login.
+    /// AGENTSIGNAL_DEMO_PAUSED=1 makes Claude's usage and cloud sessions wait for Claude Code to renew its login.
     @MainActor static func decorate(_ store: Store) {
         let env = ProcessInfo.processInfo.environment
         if env["AGENTSIGNAL_DEMO_UNREAD"] != nil { store.unread = ["demo-5", "demo-6"] }
@@ -26,7 +26,7 @@ enum Demo {
         if env["AGENTSIGNAL_DEMO_UPDATE"] != nil {
             Updater.shared.release = Online.Release(version: "1.0.0", dmg: Online.latestReleaseURL, page: Online.latestReleaseURL)
         }
-        if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = true }
+        if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = true; store.claudeCloudPaused = true }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
         store.demoDrop = env["AGENTSIGNAL_DEMO_DROP"].flatMap { name in store.data.projects.first { $0.name == name }?.id }
         if env["AGENTSIGNAL_DEMO_OLD"] != nil {

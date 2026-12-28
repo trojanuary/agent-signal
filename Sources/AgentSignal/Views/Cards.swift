@@ -523,12 +523,13 @@ struct UsageCard: View {
                           systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if store.claudeUsagePaused {
-                    Text("Updates again the next time Claude Code runs in Terminal, or with a hard refresh.")
+                } else if store.claudeUsagePaused || store.claudeCloudPaused {
+                    let waiting = !store.claudeCloudPaused ? "Limits" : !store.claudeUsagePaused ? "Cloud sessions" : "Limits and cloud sessions"
+                    Text("\(waiting) update again the next time Claude Code runs in Terminal, or with a hard refresh.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if store.claudeSignInExpired || store.claudeUsagePaused {
+                if store.claudeSignInExpired || store.claudeUsagePaused || store.claudeCloudPaused {
                     Button("Hard refresh") { store.hardRefresh(.claude) }.controlSize(.small)
                         .disabled(store.refreshing.contains(.claude))
                         .help(RefreshButton.hardRefreshHelp(.claude))
