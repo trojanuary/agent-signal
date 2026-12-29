@@ -16,6 +16,12 @@ You start Claude Code in one tab and Codex in another, then go do something else
 you find out one of them stopped right away to ask if it could run `npm test`. AgentSignal puts a ⚠
 in the menu bar when that happens.
 
+The full window shows everything at once: your projects, every session, and what's left on each account.
+
+<p align="center">
+  <img src="docs/images/main-window.png" width="900" alt="The full window: projects, sessions, machines and accounts in the sidebar, every session in a table grouped by project, and 5-hour and weekly usage for each account at the bottom">
+</p>
+
 - **See who needs you.** Every session is listed as waiting, working, finished or stopped, and you
   get a notification when one needs you or finishes.
 - **Get to it fast.** **Open** goes to the exact terminal tab or app. For Claude Code and Codex you
