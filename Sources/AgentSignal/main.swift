@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // The very first launch shows the setup window instead (see SetupView).
             let first = !UserDefaults.standard.bool(forKey: "setupDone")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: first ? .openSetupWindow : .openMainWindow, object: nil)
+                if !self.popUpJustClicked { NotificationCenter.default.post(name: first ? .openSetupWindow : .openMainWindow, object: nil) }
             }
         }
     }
@@ -138,22 +138,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let id = response.notification.request.identifier
         DispatchQueue.main.async {
             if category.isEmpty, action == UNNotificationDefaultActionIdentifier {
-                Store.current?.sessionToShow = id
-                MenuBarPopover.open()
+                self.openPopover { Store.current?.sessionToShow = id }
             }
             if category == Store.stoppedCategory, action != UNNotificationDismissActionIdentifier {
                 if action == Store.hideAction { Store.current?.hideLongStopped() }
-                else {
-                    MenuBarPopover.open()
-                    // After the popover is up, so it sees the request.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Store.current?.showLongStopped() }
-                }
+                else { self.openPopover { Store.current?.showLongStopped() } }
             }
             done()
         }
     }
 
+    /// After a click on a pop-up, macOS also brings all of AgentSignal's windows to the front and tells it to
+    /// reopen, as if you had opened it from Finder. For that moment the windows go to the back and none opens.
+    private var popUpClicked = Date.distantPast
+    private var popUpJustClicked: Bool { Date().timeIntervalSince(popUpClicked) < 1 }
+
+    /// Opens the popover once macOS is done with that (opened sooner, it blinks and forgets the chosen card).
+    private func openPopover(then show: @escaping () -> Void) {
+        popUpClicked = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            MenuBarPopover.open()
+            // After the popover is up, so it sees the request.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: show)
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if popUpJustClicked { NSApp.windows.filter { $0.isVisible && $0.level == .normal }.forEach { $0.orderBack(nil) } }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if popUpJustClicked { return false }
         NotificationCenter.default.post(name: .openMainWindow, object: nil)
         return true
     }

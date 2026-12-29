@@ -56,9 +56,8 @@ struct PopoverView: View {
             if let id = store.demoDetail { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { selected = id } }   // demo screenshots
             if let drop = store.demoDrop { dropTarget = drop }
             if !store.markedStopped.isEmpty { showAllStopped = true }
-            showSessionFromPopUp()
         }
-        .onChange(of: store.sessionToShow) { showSessionFromPopUp() }   // the popover was already open
+        .onChange(of: store.sessionToShow) { showSessionFromPopUp() }
         .onDisappear { selected = nil; showAllStopped = false; showHidden = false; seen = []; store.markedStopped = []; DetailPanel.shared.hide() }
         // The reminder's Show: every stopped card is listed, with the long-stopped ones outlined.
         .onChange(of: store.showStoppedRequest) {
