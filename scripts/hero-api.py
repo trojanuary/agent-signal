@@ -20,10 +20,6 @@ SESSIONS = {
     'Fix the broken links': ('Fix broken links', [
         ('I fixed the 9 broken links. Three pages have nothing linking to them.', ('AskUserQuestion', QUESTION)),
         ('Done.', None)]),
-    'Move the token check into one place': ('Refactor the auth middleware', [
-        ('The token check is in one place now. Running the full test suite.',
-         ('Bash', {'command': 'npm test', 'description': 'Run all tests'})),
-        ('Everything passes.', None)]),
 }
 
 def text_of(message):

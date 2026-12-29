@@ -15,7 +15,6 @@ enum Demo {
     /// AGENTSIGNAL_DEMO_OLD=1 makes two sessions long-stopped, for the reminder with Show and Hide;
     /// AGENTSIGNAL_DEMO_SNOOZE=1 snoozes the waiting session for an hour;
     /// AGENTSIGNAL_DEMO_UPDATE=1 shows the "Update available" badge;
-    /// AGENTSIGNAL_DEMO_TTY=/dev/ttys001 makes a second session wait in that Terminal tab, so Open has a real tab to jump to;
     /// AGENTSIGNAL_DEMO_PAUSED=1 makes Claude's usage and cloud sessions wait for Claude Code to renew its login.
     @MainActor static func decorate(_ store: Store) {
         let env = ProcessInfo.processInfo.environment
@@ -28,13 +27,6 @@ enum Demo {
             Updater.shared.release = Online.Release(version: "1.0.0", dmg: Online.latestReleaseURL, page: Online.latestReleaseURL)
         }
         if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = [Paths.claude]; store.claudeCloudPaused = [Paths.claude] }
-        if let tty = env["AGENTSIGNAL_DEMO_TTY"], let i = store.data.sessions.firstIndex(where: { $0.id == "demo-3" }) {
-            store.data.sessions[i].runsIn = .terminal
-            store.data.sessions[i].tty = tty
-            store.data.sessions[i].status = .needsYou
-            store.data.sessions[i].statusSince = Date()   // asked last, so it is listed under the one with Allow and Deny
-            store.data.sessions[i].requests = [.init(text: "Delete the 3 pages nothing links to?")]
-        }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
         store.demoDrop = env["AGENTSIGNAL_DEMO_DROP"].flatMap { name in store.data.projects.first { $0.name == name }?.id }
         if env["AGENTSIGNAL_DEMO_OLD"] != nil {
