@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**671 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
+**679 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
 
 ## What each test checks
 
@@ -254,6 +254,7 @@ These scan the app's source code, so a future change that breaks a promise fails
 | F05 | Business and Work labels get the business badge. | ✅ |
 | F06 | Laptops, desktops and servers get the right icon. | ✅ |
 | F07 | Time left reads "45m", "1h 8m", "2h", "2d 3h". | ✅ |
+| F08 | A usage card writes its two times alike ("as of 10:30 PM", "resets Fri 6 PM"). | ✅ |
 
 ### Step-by-step scenarios (`Tests/AgentSignalTests/Scenarios`)
 Each test replays a story: an agent does something, AgentSignal reads it, you click something, time
@@ -264,11 +265,11 @@ above each test tells its story.
 | File | Stories about | Tests | Known issues |
 | --- | --- | --- | --- |
 | `AgyDayTests` | Antigravity: many model calls in one turn, closing it without an end, quota from its status line | 19 | 0 |
-| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 5 |
+| `AlertsAndCountsTests` | The menu bar number, blue dots, snoozing and alerts over days | 22 | 4 |
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 0 |
 | `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 0 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 2 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 20 | 1 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
@@ -281,26 +282,23 @@ above each test tells its story.
 | `OpenCodeDayTests` | opencode through its database and its plugin | 25 | 1 |
 | `PermissionsTests` | Allow, Deny, two requests at once, questions and plans | 18 | 0 |
 | `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 0 |
-| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 0 |
+| `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 23 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
 | `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, all four at once, signing in, switching, signing out and removing | 31 | 0 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 22 | 2 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 23 | 0 |
 
 ## Known issues
 
-10 of the 462 scenarios show something that is wrong today. Each has a line such as
-`XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
-until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
+6 of the 467 scenarios show something that is wrong today. Each has a line such as
+`XCTExpectFailure("Known issue 68: …")`, so the suite passes. When you fix the issue, the test fails
+until you delete that line, and from then on it guards the fix. Search for `Known issue 68` to find an issue's tests.
 
 | # | Severity | What goes wrong | Where | Tests |
 | --- | --- | --- | --- | --- |
-| 64 | Low | An alert and its bar can differ by 1% | Store.swift | 1 |
 | 65 | Low | The 5-hour bar moves below Weekly after it was away | Store.swift usage | 1 |
 | 68 | Low | Hidden and removed cards leave a blue dot | Store.swift unread | 2 |
 | 69 | Low | Reopening a session and quitting it sends a Stopped alert | Store.swift notify | 1 |
-| 71 | Low | "Until tomorrow morning" after midnight lasts 32 hours | Cards.swift | 1 |
 | 72 | Low | The menu bar number is late when a session reaches two days | Store.swift | 1 |
-| 73 | Low | Names stop at "e.g.", and typed `&amp;` becomes `&` | ClaudeApp.swift | 2 |
 | 74 | Low | Deleting an opencode session AgentSignal never showed adds a hidden card | Store.swift apply | 1 |
 
 ## Bugs these tests found (all fixed)

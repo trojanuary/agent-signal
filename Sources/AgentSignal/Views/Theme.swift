@@ -180,6 +180,20 @@ func timeLeft(until date: Date, now: Date = Date()) -> String {
     return m / 60 % 24 == 0 ? "\(m / 1440)d" : "\(m / 1440)d \(m / 60 % 24)h"
 }
 
+/// When a usage card's numbers are from: "10:30 PM" today, otherwise "12/4 at 2:32 PM".
+func asOfText(_ date: Date) -> String {
+    let f = DateFormatter()
+    f.dateFormat = Calendar.current.isDateInToday(date) ? "h:mm a" : "M/d 'at' h:mm a"
+    return f.string(from: date)
+}
+
+/// When a limit resets: "10:30 PM" today, otherwise "Fri 6 PM".
+func resetText(_ date: Date) -> String {
+    let f = DateFormatter()
+    f.dateFormat = Calendar.current.isDateInToday(date) ? "h:mm a" : "EEE h a"
+    return f.string(from: date)
+}
+
 /// Shows the end of a long path and the full path on hover ("…/chapter-4/thesis-solver").
 func tildePath(_ path: String) -> String {
     // macOS reports /tmp and /var as /private/tmp and /private/var.
@@ -190,8 +204,8 @@ func tildePath(_ path: String) -> String {
 extension View {
     /// Section and column titles: small, spaced capitals in the secondary colour. The same look as
     /// the table's column header (see TableHeader.swift), so every label in the window matches.
-    /// Project names over their sessions use it a little larger and brighter.
-    func capsLabel(size: CGFloat = 10, color: Color = Theme.secondaryText) -> some View {
-        font(.system(size: size, weight: .semibold)).kerning(0.8).textCase(.uppercase).foregroundStyle(color)
+    /// Not for names of projects, folders or accounts: those keep their own capitals.
+    func capsLabel() -> some View {
+        font(.system(size: 10, weight: .semibold)).kerning(0.8).textCase(.uppercase).foregroundStyle(Theme.secondaryText)
     }
 }
