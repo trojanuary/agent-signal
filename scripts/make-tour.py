@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 img = sys.argv[1]
 SCALE = 0.8            # popovers are drawn at 80% of their @2x size
-CROP = 1120            # rows of each popover to keep (the rest is mostly empty space)
+CROP = 1096            # rows of each popover to keep: Agents ends after its last working card, the others are shorter
 GAP, MENU, TOP = 64, 56, 196
 TABS = [
     ('popover-agents.png', 'Agents', "Who's waiting, working and done"),
@@ -28,16 +28,12 @@ def font(size, weight='Semibold'):
         return ImageFont.load_default(size)
 
 def popover(name):
-    im = Image.open(f'{img}/{name}').convert('RGBA').crop((0, 0, 840, CROP))
+    im = Image.open(f'{img}/{name}').convert('RGBA')
+    im = im.crop((0, 0, 840, min(CROP, im.height)))
     im = im.resize((int(im.width * SCALE), int(im.height * SCALE)), Image.LANCZOS)
-    # round the corners and fade the cut-off bottom edge
     mask = Image.new('L', im.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, im.width - 1, im.height + 40], 26, fill=255)
-    fade = Image.new('L', im.size, 255)
-    d = ImageDraw.Draw(fade)
-    for i in range(120):
-        d.line([(0, im.height - 1 - i), (im.width, im.height - 1 - i)], fill=int(255 * i / 120))
-    im.putalpha(ImageChops.multiply(mask, ImageChops.multiply(fade, im.getchannel('A'))))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, im.width - 1, im.height - 1], 18, fill=255)
+    im.putalpha(ImageChops.multiply(mask, im.getchannel('A')))
     return im
 
 pops = [popover(n) for n, _, _ in TABS]
@@ -46,9 +42,9 @@ W = len(pops) * pw + (len(pops) + 1) * GAP
 H = TOP + ph + 40
 bg = Image.new('RGBA', (W, H))
 d = ImageDraw.Draw(bg)
-for y in range(H):  # soft blue-violet wallpaper
+for y in range(H):  # plain slate wallpaper, like the hero's
     t = y / H
-    d.line([(0, y), (W, y)], fill=(int(36 + 34 * t), int(44 + 12 * t), int(84 + 40 * t), 255))
+    d.line([(0, y), (W, y)], fill=(int(82 + 34 * t), int(98 + 34 * t), int(118 + 32 * t), 255))
 
 # menu bar with the real AgentSignal label: needs-you triangle and the count of things waiting
 d.rectangle([0, 0, W, MENU], fill=(24, 27, 38, 240))
@@ -71,10 +67,10 @@ for i, (_, label, sub) in enumerate(TABS):
     ImageDraw.Draw(lines).line([hub, (hub[0], MENU + 34), (cx, MENU + 34), (cx, TOP - 96)], fill=(255, 255, 255, 90), width=3, joint='curve')
     bg.alpha_composite(lines)
     d.text((cx, TOP - 66), label, font=font(42, 'Bold'), fill='white', anchor='mm')
-    d.text((cx, TOP - 24), sub, font=font(26, 'Medium'), fill=(205, 210, 230), anchor='mm')
+    d.text((cx, TOP - 24), sub, font=font(26, 'Medium'), fill=(226, 231, 238), anchor='mm')
     # shadow, then the popover
-    sh = Image.new('RGBA', (pw + 80, ph + 80), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).rounded_rectangle([40, 50, pw + 40, ph + 40], 26, fill=(0, 0, 0, 110))
+    sh = Image.new('RGBA', (pw + 80, pops[i].height + 80), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle([40, 50, pw + 40, pops[i].height + 40], 26, fill=(0, 0, 0, 110))
     bg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(18)), (x - 40, TOP - 40))
     bg.alpha_composite(pops[i], (x, TOP))
 
