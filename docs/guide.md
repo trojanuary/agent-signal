@@ -129,8 +129,8 @@ From top to bottom:
    - **⤢** (the expand arrows) opens the main window, the full dashboard (⌘O).
    - **⚙** opens Settings, and **⏻** quits.
 2. **Agents · Projects · Usage** tabs switch between the three views.
-3. **Filters** (Agents only): All, Needs you, Working, Finished, Stopped, each with a count. The **🗑** chip on
-   the right lists the sessions you've hidden; you can bring each one back or remove it for good.
+3. **Filters** (Agents only): All, Needs you, Working, Finished, Stopped, each with a count. The chip with the
+   crossed-out eye on the right lists the sessions you've hidden; you can bring each one back or remove it for good.
 4. **Attention:** things that need you that aren't sessions. In the screenshot, a Claude weekly
    limit is 92% used. It also lists Codex logins that have expired, Codex hooks waiting for your
    approval, and agents on this Mac that aren't connected yet.
@@ -156,8 +156,8 @@ From top to bottom:
    - Point at a **Needs you** card for its **moon**: snooze it like an Attention item. It moves to
      the end of the group, dimmed, with the time it wakes, and a new request from that session isn't snoozed.
    - **Open** appears on Finished and Needs you cards, and on any card when you hover. It reads
-     **Open in App** when the session runs in a desktop app rather than a terminal. Hovering shows small buttons in place of the status: on a Working card **✓** (mark finished), **■ Stop** and
-     **hide** (the crossed-out eye); on a stopped card **▶ Resume** and hide. For a terminal session ■ interrupts it
+     **Open in App** when the session runs in a desktop app rather than a terminal. Hovering shows small buttons in place of the status: on a Working card **✓** (mark finished), **■ Stop**,
+     **hide** (the crossed-out eye) and **remove** (the trash, which asks first); on a stopped card **▶ Resume**, hide and remove. For a terminal session ■ interrupts it
      and ▶ resumes it in a new terminal (see [Open, Stop, Resume](#open-stop-resume)). AgentSignal can't reach
      sessions in an app or the cloud, so there ■ only marks it stopped and ▶ opens it.
 6. **Clear** next to STOPPED hides all stopped sessions at once.

@@ -8,6 +8,7 @@ struct SessionCard: View {
     var unread = false   // changed since you last opened the popover: a blue dot, like unread mail
     let onSelect: (Session) -> Void
     @State private var hovering = false
+    @State private var confirmRemove = false   // the trash was clicked: its buttons ask Remove or Cancel
     @State private var renaming = false
     @State private var newName = ""
     @FocusState private var nameFocused: Bool
@@ -82,11 +83,12 @@ struct SessionCard: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
-                    // While the pointer is on the card, its buttons take the status's place, so they
-                    // never cover the name or the folder.
-                    StatusLabel(session: session).padding(.top, 1)
-                        .opacity(hovering ? 0 : 1)
-                        .overlay(alignment: .trailing) { if hovering { hoverButtons } }
+                    // While the pointer is on the card, its buttons take the status's place. A long name
+                    // gets shorter to make room, so they never cover it.
+                    ZStack(alignment: .trailing) {
+                        StatusLabel(session: session).padding(.top, 1).opacity(hovering ? 0 : 1)
+                        if hovering { hoverButtons.frame(height: 0) }   // no height, so the card doesn't grow
+                    }
                     Spacer(minLength: 0)   // pushes Open down onto the chips row
                     // Open is always there on finished and needs-you cards, on stopped ones only while the
                     // pointer is on them. A snoozed card also shows until when.
@@ -119,7 +121,7 @@ struct SessionCard: View {
                                                            lineWidth: marked ? 2.5 : selected ? 1.5 : 1))
         .contentShape(Rectangle())
         .onTapGesture { onSelect(session) }
-        .onHover { hovering = $0 }
+        .onHover { hovering = $0; if !$0 { confirmRemove = false } }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("cards")).minY } action: { _ in movedAt = Date() }
         .onChange(of: session.requests?.first) { movedAt = Date() }
         .contextMenu {
@@ -138,8 +140,23 @@ struct SessionCard: View {
         pill(openTitle, help: "Open where it runs") { Actions.open(session) }
     }
 
-    /// Snooze (waiting cards), ✓ finished, ■ stop or ▶ resume, and hide.
-    private var hoverButtons: some View {
+    @ViewBuilder private var hoverButtons: some View {
+        if confirmRemove { removeButtons } else { actionButtons }
+    }
+
+    /// Asked on the card itself, because a dialog closes the popover. Cancel is where the trash was,
+    /// so a double click on the trash removes nothing.
+    private var removeButtons: some View {
+        HStack(spacing: 3) {
+            pill("Remove", color: Theme.red, help: "Remove this session from AgentSignal for good. The agent itself is not touched.") {
+                store.remove(session)
+            }
+            pill("Cancel", help: "Keep it") { confirmRemove = false }
+        }
+    }
+
+    /// Snooze (waiting cards), ✓ finished, ■ stop or ▶ resume, hide, and remove.
+    private var actionButtons: some View {
         HStack(spacing: 3) {
             if session.status == .needsYou, !snoozed { SnoozeButton(key: Store.snoozeKey(session)) }
             if working || session.status == .needsYou {
@@ -166,13 +183,14 @@ struct SessionCard: View {
             pill(symbol: "eye.slash", help: "Hide this session. It comes back when the agent is active in it again.") {
                 store.setHidden(session, true)
             }
+            pill(symbol: "trash", help: "Remove this session for good. Asks first.") { confirmRemove = true }
         }
         .fixedSize()
     }
 
     private var snoozed: Bool { session.status == .needsYou && store.snoozedUntil(Store.snoozeKey(session)) != nil }
 
-    private func pill(_ title: String? = nil, symbol: String? = nil, help: String, action: @escaping () -> Void) -> some View {
+    private func pill(_ title: String? = nil, symbol: String? = nil, color: Color = Theme.text, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {
                 // Icon-only pills are a bit smaller, so the name and folder get more room.
@@ -183,7 +201,7 @@ struct SessionCard: View {
             .padding(.horizontal, title == nil ? 5 : 7).padding(.vertical, 2)
             .glass(Theme.button, tint: Theme.pillTint, cornerRadius: 9, interactive: true)
         }
-        .buttonStyle(.plain).foregroundStyle(Theme.text).help(help)
+        .buttonStyle(.plain).foregroundStyle(color).help(help)
     }
 
     private var working: Bool { session.status == .working || session.status == .starting }
