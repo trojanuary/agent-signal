@@ -29,6 +29,7 @@ enum Theme {
 
     static let text = Color(light: 0x1C2230, dark: 0xE8EAF0)
     static let secondaryText = Color(light: 0x5B6478, dark: 0xAAB2C4)
+    static let cardDetail = Color(light: 0x3F4759, dark: 0xD0D5E0)   // the line under a session card's name
 
     static let amber = Color(light: 0xB45309, dark: 0xFBBF5B)
     static let amberStrong = Color(light: 0xD97706, dark: 0xF59E0B)
