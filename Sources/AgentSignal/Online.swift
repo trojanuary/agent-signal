@@ -24,7 +24,7 @@ import Foundation
 ///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
 ///   It is never refreshed or changed. If it has expired, we wait until Claude Code renews it.
 /// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
-///   `claude auth status`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
+///   `claude -p /usage`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
 ///   At most once a minute, and never on its own.
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
@@ -493,8 +493,13 @@ enum Online {
 
     private static let justRenewed = "A hard refresh just ran. Try again in a minute."
 
-    /// Runs `claude auth status`, which prints who is signed in. Like every Claude Code command, it first renews
-    /// an access token that has run out, and saves it where Claude Code keeps it. It sends no message to Claude.
+    /// `claude -p /usage` shows your limits. To ask for them, Claude Code first renews an access token that has run
+    /// out, and saves it where it keeps it. It sends no message to Claude. (`claude auth status` renews nothing: it
+    /// only reads the saved login.) The options keep this run from becoming a card or a saved session, and from
+    /// starting your hooks and MCP servers.
+    static let renewClaude = ["-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#]
+
+    /// Has Claude Code renew its own login, with the command above.
     /// `done` gets what went wrong, or nil.
     @MainActor
     static func renewClaudeLogin(done: @escaping @MainActor (String?) -> Void) {
@@ -503,10 +508,10 @@ enum Online {
         DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
-            process.arguments = ["auth", "status"]
+            process.arguments = renewClaude
             process.environment = environment(cli: cli)
             process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice   // it names your account, which isn't needed here
+            process.standardOutput = FileHandle.nullDevice   // your limits are asked for again below
             process.standardError = FileHandle.nullDevice
             if (try? process.run()) != nil {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 30) { if process.isRunning { process.terminate() } }

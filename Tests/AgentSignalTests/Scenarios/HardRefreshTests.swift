@@ -53,7 +53,7 @@ final class HardRefreshTests: ReplayTestCase {
         store.hardRefresh(.claude)
         XCTAssertTrue(store.refreshing.contains(.claude), "↻ spins while Claude Code runs")
         XCTAssertTrue(waitFor { self.claudeWeekly == 61 && self.card("cloud1") != nil }, "though ↻ was clicked seconds ago")
-        XCTAssertEqual(runs, ["claude auth status"], "it signs nothing in and sends no message")
+        XCTAssertEqual(runs, [renewal], "it signs nothing in and sends no message")
         XCTAssertFalse(store.claudeUsagePaused || store.claudeCloudPaused, "the note on the card goes away")
         XCTAssertEqual(store.hardRefreshProblems, [:])
         XCTAssertTrue(FakeServer.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer renewed" })
@@ -255,7 +255,7 @@ final class HardRefreshTests: ReplayTestCase {
         store.hardRefresh()
         XCTAssertTrue(waitFor { self.claudeWeekly == 61 })
         pause(0.5)
-        XCTAssertEqual(runs, ["claude auth status"])
+        XCTAssertEqual(runs, [renewal])
     }
 
     /// A day goes by with a token that ran out, and the app restarts: nothing renews it until you ask.
@@ -283,7 +283,9 @@ final class HardRefreshTests: ReplayTestCase {
 
     // MARK: Fakes
 
-    /// Every run of a fake program: "claude auth status".
+    /// How a hard refresh runs Claude Code.
+    private let renewal = "claude " + Online.renewClaude.joined(separator: " ")
+    /// Every run of a fake program, such as "codex app-server".
     private var runs: [String] {
         ((try? String(contentsOfFile: Paths.home + "/runs.log")) ?? "").split(separator: "\n").map(String.init)
     }
@@ -303,10 +305,11 @@ final class HardRefreshTests: ReplayTestCase {
         TestEnv.write(claudeLoginText("old", expiresIn: seconds), to: Paths.home + "/.claude/.credentials.json")
     }
 
-    /// Like the real one, it saves a new token, or an empty one when the sign-in has ended.
+    /// Like the real one, only a command that goes online (/usage) saves a new token, or an empty one when the sign-in
+    /// has ended. `claude auth status` just reads the login.
     private func claudeProgram(renews: Bool) {
         let login = renews ? claudeLoginText("renewed", expiresIn: 3600) : #"{"claudeAiOauth":{"accessToken":"","expiresAt":0}}"#
-        program("claude", "echo '\(login)' > \"$home/.claude/.credentials.json\"")
+        program("claude", "case \"$*\" in *'-p /usage'*) echo '\(login)' > \"$home/.claude/.credentials.json\" ;; esac")
     }
 
     private func codexAuth(expiresIn seconds: Double) -> String {

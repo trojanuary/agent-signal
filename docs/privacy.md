@@ -27,7 +27,7 @@ from the first request:
   macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
   logged, refreshed or sent anywhere else.
 - **A hard refresh has the agent renew its own login.** Only when you pick
-  [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude auth status`, or asks
+  [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude -p /usage`, or asks
   Codex's own `codex app-server` to renew its login. Those programs go online themselves and save the new login
   where they always do. AgentSignal never handles the part of the login that renews it, and no message is sent to a model.
 - **Your Codex login is only sent if you turn on Codex cloud sessions**, and only to OpenAI. The other
