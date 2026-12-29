@@ -148,7 +148,7 @@ struct SessionCard: View {
     /// so a double click on the trash removes nothing.
     private var removeButtons: some View {
         HStack(spacing: 3) {
-            pill("Remove", color: Theme.red, help: "Remove this session from AgentSignal. The agent itself is not touched.") {
+            pill("Remove", color: Theme.red, help: "Remove this session from AgentSignal for good. The agent itself is not touched.") {
                 store.remove(session)
             }
             pill("Cancel", help: "Keep it") { confirmRemove = false }
@@ -183,7 +183,7 @@ struct SessionCard: View {
             pill(symbol: "eye.slash", help: "Hide this session. It comes back when the agent is active in it again.") {
                 store.setHidden(session, true)
             }
-            pill(symbol: "trash", help: "Remove this session from the list") { confirmRemove = true }
+            pill(symbol: "trash", help: "Remove this session for good. Asks first.") { confirmRemove = true }
         }
         .fixedSize()
     }
