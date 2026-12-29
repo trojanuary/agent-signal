@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // The very first launch shows the setup window instead (see SetupView).
             let first = !UserDefaults.standard.bool(forKey: "setupDone")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: first ? .openSetupWindow : .openMainWindow, object: nil)
+                if !self.popUpJustClicked { NotificationCenter.default.post(name: first ? .openSetupWindow : .openMainWindow, object: nil) }
             }
         }
     }
@@ -129,8 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         done([.banner, .sound, .list])
     }
 
-    /// A click on a session's pop-up opens that session. On the long-stopped pop-up, "Hide them" hides;
-    /// anything else only shows them, outlined, in the main window. Other pop-ups open the main window.
+    /// A click on a pop-up opens the menu bar popover, on that session if it's about one. On the
+    /// long-stopped pop-up, "Hide them" hides; anything else only shows them, outlined, in the popover.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping () -> Void) {
         let category = response.notification.request.content.categoryIdentifier
@@ -138,22 +138,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let id = response.notification.request.identifier
         DispatchQueue.main.async {
             if category.isEmpty, action == UNNotificationDefaultActionIdentifier {
-                if let session = Store.current?.data.sessions.first(where: { $0.id == id }) { Actions.open(session) }
-                else { NotificationCenter.default.post(name: .openMainWindow, object: nil) }
+                self.openPopover { Store.current?.sessionToShow = id }
             }
             if category == Store.stoppedCategory, action != UNNotificationDismissActionIdentifier {
                 if action == Store.hideAction { Store.current?.hideLongStopped() }
-                else {
-                    NotificationCenter.default.post(name: .openMainWindow, object: nil)
-                    // After the window is up, so it sees the request.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Store.current?.showLongStopped() }
-                }
+                else { self.openPopover { Store.current?.showLongStopped() } }
             }
             done()
         }
     }
 
+    /// After a click on a pop-up, macOS also brings all of AgentSignal's windows to the front and tells it to
+    /// reopen, as if you had opened it from Finder. For that moment the windows go to the back and none opens.
+    private var popUpClicked = Date.distantPast
+    private var popUpJustClicked: Bool { Date().timeIntervalSince(popUpClicked) < 1 }
+
+    /// Opens the popover once macOS is done with that (opened sooner, it blinks and forgets the chosen card).
+    private func openPopover(then show: @escaping () -> Void) {
+        popUpClicked = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            MenuBarPopover.open()
+            // After the popover is up, so it sees the request.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: show)
+        }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if popUpJustClicked { NSApp.windows.filter { $0.isVisible && $0.level == .normal }.forEach { $0.orderBack(nil) } }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if popUpJustClicked { return false }
         NotificationCenter.default.post(name: .openMainWindow, object: nil)
         return true
     }
@@ -222,6 +237,23 @@ struct MenuBarLabel: View {
     }
 }
 
+/// Opens and closes the popover with a click on its icon: SwiftUI has no call for it, and closing only
+/// the window leaves the icon lit, so the next click does nothing.
+@MainActor
+enum MenuBarPopover {
+    static weak var window: NSWindow?   // set the first time the popover opens
+
+    static func open() { if window?.isVisible != true { clickIcon() } }
+    static func close() { if window?.isVisible == true { clickIcon() } }
+
+    private static func clickIcon() {
+        func button(in view: NSView) -> NSStatusBarButton? {
+            view as? NSStatusBarButton ?? view.subviews.lazy.compactMap(button).first
+        }
+        NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
+    }
+}
+
 /// MenuBarExtra keeps the popover's views alive after it closes, so every change to the data
 /// redrew all its cards out of sight, and each redraw of a `.help()` tooltip left memory behind
 /// that was never freed (86 to 169 MB in 17 minutes of a busy agent). The popover is only drawn
@@ -235,6 +267,7 @@ struct PopoverHost: View {
             .frame(width: 420, height: 680)
             // SwiftUI only reports the popover appearing and disappearing the first time; its window always knows.
             .background(WindowReader { window in
+                MenuBarPopover.window = window
                 watch = window.observe(\.isVisible, options: .initial) { window, _ in
                     MainActor.assumeIsolated {
                         open = window.isVisible

@@ -932,6 +932,9 @@ final class Store {
         markedStopped = Set(longStopped.map(\.id))
         showStoppedRequest += 1
     }
+    /// The session whose pop-up you clicked, until the popover has turned to it.
+    var sessionToShow: Session.ID?
+
     /// The sessions outlined right now. Not saved: it lasts until you hide them or close the popover.
     var markedStopped: Set<Session.ID> = []
     var showStoppedRequest = 0

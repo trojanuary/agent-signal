@@ -57,14 +57,34 @@ struct PopoverView: View {
             if let drop = store.demoDrop { dropTarget = drop }
             if !store.markedStopped.isEmpty { showAllStopped = true }
         }
+        .onChange(of: store.sessionToShow) { showSessionFromPopUp() }
         .onDisappear { selected = nil; showAllStopped = false; showHidden = false; seen = []; store.markedStopped = []; DetailPanel.shared.hide() }
         // The reminder's Show: every stopped card is listed, with the long-stopped ones outlined.
         .onChange(of: store.showStoppedRequest) {
             mode = "agents"
             showAllStopped = true
-            collapsed = collapsed.split(separator: ",").filter { $0 != "STOPPED" }.joined(separator: ",")
+            unfold("STOPPED")
             if let first = store.longStopped.first { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { scrollTarget = first.id } }
         }
+    }
+
+    /// You clicked a session's pop-up: turns to its card, with the details beside it.
+    private func showSessionFromPopUp() {
+        guard let id = store.sessionToShow else { return }
+        store.sessionToShow = nil
+        guard let session = store.data.sessions.first(where: { $0.id == id }), session.hidden != true else { return }
+        mode = "agents"
+        filter = nil
+        showHidden = false
+        switch session.status {
+        case .needsYou: unfold("NEEDS YOU")
+        case .starting, .working: unfold("WORKING")
+        case .finished: unfold("FINISHED · READY FOR REVIEW")
+        case .stopped: unfold("STOPPED"); showAllStopped = true
+        case .untracked: unfold("UNTRACKED")
+        }
+        // Wait a moment for the list to appear before scrolling to the card.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { scrollTarget = id; selected = id }
     }
 
     /// Clicking a card opens its details beside the popover; clicking it again closes them.
@@ -109,24 +129,16 @@ struct PopoverView: View {
         .buttonStyle(.plain).help(help)
     }
 
-    /// The popover sits above other windows, so it closes first: otherwise it covers the one that opens.
-    /// A click on its icon, because closing only the window leaves the icon lit and the next click does nothing.
-    private func closePopover() {
-        func button(in view: NSView) -> NSStatusBarButton? {
-            view as? NSStatusBarButton ?? view.subviews.lazy.compactMap(button).first
-        }
-        NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
-    }
-
+    // The popover sits above other windows, so it closes first: otherwise it covers the one that opens.
     private func showSettings() {
-        closePopover()
+        MenuBarPopover.close()
         NSApp.activate(ignoringOtherApps: true)
         openSettings()
     }
 
     private func open(tab: String?) {
         UserDefaults.standard.set(tab, forKey: "mainWindowSheet")
-        closePopover()
+        MenuBarPopover.close()
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: "main")
     }
@@ -346,6 +358,8 @@ struct PopoverView: View {
 
     // Folding sections: click a header to hide or show its cards. Remembered between launches.
     private func isOpen(_ title: String) -> Bool { !collapsed.split(separator: ",").contains(Substring(title)) }
+
+    private func unfold(_ title: String) { if !isOpen(title) { toggle(title) } }
 
     private func toggle(_ title: String) {
         var set = Set(collapsed.split(separator: ",").map(String.init))
