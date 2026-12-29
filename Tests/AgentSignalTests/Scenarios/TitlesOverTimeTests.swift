@@ -119,6 +119,63 @@ final class TitlesOverTimeTests: ReplayTestCase {
         XCTAssertEqual(card("s4")?.lastAsk, "Run the migration")
     }
 
+    // MARK: "Local session (from a project)", the Claude app's default name
+
+    /// The default name as Claude Code writes it into the transcript of a Claude project thread, often many times.
+    private let defaultName = #"{"type":"ai-title","aiTitle":"Local session (from a project)","sessionId":"p1"}"#
+    private let note = #"<relay from="coordinator"><note>Find the missing Codex session. Change nothing.</note></relay>"#
+
+    /// A project thread on this Mac that the app never titled: its record, its transcript and a hook event.
+    private func projectThread(_ lines: [String]) {
+        let path = transcript("p1", lines)
+        claudeApp("p1", title: "Local session (from a project)", folder: "/w/app",
+                  more: #","titleSource":"auto","remoteControlSpawn":{"ccrSessionId":"cse_p1","projectThreadChild":true}"#)
+        claude("UserPromptSubmit", "p1", folder: "/w/app", more: ["transcript_path": path])
+        tick()
+    }
+
+    // The default name turns up in the transcript after the card has a good name: the name stays, also after a restart.
+    func test_defaultNameInTranscriptDoesNotReplaceTheRequest() {
+        projectThread([said(note)])
+        XCTAssertEqual(card("p1")?.title, "Find the missing Codex session")
+        Thread.sleep(forTimeInterval: 1.1)
+        projectThread([said(note)] + Array(repeating: defaultName, count: 34))
+        XCTAssertEqual(card("p1")?.title, "Find the missing Codex session")
+        restart()
+        tick()
+        XCTAssertEqual(card("p1")?.title, "Find the missing Codex session")
+    }
+
+    // An earlier version already put the default name on the card: it gets its real name back.
+    func test_cardAlreadyShowingTheDefaultNameIsCorrected() {
+        projectThread([said(note), defaultName])
+        let i = store.data.sessions.firstIndex { $0.id == "p1" }!
+        store.data.sessions[i].title = "Local session (from a project)"
+        store.data.sessions[i].guessedTitle = true
+        Thread.sleep(forTimeInterval: 1.1)
+        projectThread([said(note), defaultName, defaultName])
+        XCTAssertEqual(card("p1")?.title, "Find the missing Codex session")
+    }
+
+    // A real title counts whether it comes before or after the default name.
+    func test_realTitleWinsOverTheDefaultNameInAnyOrder() {
+        projectThread([said(note), defaultName, #"{"type":"ai-title","aiTitle":"Missing session hunt","sessionId":"p1"}"#])
+        XCTAssertEqual(card("p1")?.title, "Missing session hunt")
+        Thread.sleep(forTimeInterval: 1.1)
+        projectThread([said(note), #"{"type":"ai-title","aiTitle":"Codex session found","sessionId":"p1"}"#, defaultName])
+        XCTAssertEqual(card("p1")?.title, "Codex session found")
+    }
+
+    // Nothing but the default name, in every file that can hold one: the card shows the project's folder.
+    func test_onlyTheDefaultNameShowsTheFolder() {
+        claudeSays("busy", "p1", more: #","name":"Local session (from a project)","nameSource":"auto""#)
+        projectThread([defaultName, defaultName])
+        XCTAssertEqual(card("p1")?.title, "app")
+        restart()
+        tick()
+        XCTAssertEqual(card("p1")?.title, "app")
+    }
+
     // MARK: Odd first requests
 
     // A request with a code block: the pasted output is left out of the name, the words around it are the name.

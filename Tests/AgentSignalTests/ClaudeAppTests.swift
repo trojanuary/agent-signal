@@ -379,8 +379,15 @@ final class ClaudeAppTests: AgentSignalTestCase {
         record("bare", title: "Local session (from a project)", extra: #","lastAssistantUuid":"a9","postTurnSummaryFor":"a9","postTurnSummary":{"status_category":"completed","status_detail":"build installed; live checks pass","needs_action":""}"#)
         TestEnv.write(relay + "\n", to: dir + "bare.jsonl")
 
+        // Claude Code can also write the app's default name into the transcript as the session's title.
+        let defaultName = #"{"type":"ai-title","aiTitle":"Local session (from a project)","sessionId":"x"}"#
+        record("default", title: "Local session (from a project)")
+        TestEnv.write([relay, defaultName, call("update_progress_checklist", ["text": "Restore the names\n\n✱ Look"]), defaultName].joined(separator: "\n") + "\n", to: dir + "default.jsonl")
+        record("titled", title: "Local session (from a project)")
+        TestEnv.write([relay, #"{"type":"ai-title","aiTitle":"Export tests","sessionId":"x"}"#, defaultName].joined(separator: "\n") + "\n", to: dir + "titled.jsonl")
+
         let store = Store(live: false)
-        for id in ["renamed", "tasks", "bare"] {
+        for id in ["renamed", "tasks", "bare", "default", "titled"] {
             sendEvent(.claude, "UserPromptSubmit", session: id, cwd: "/Users/me/AI-PM",
                       payload: ["transcript_path": .string(dir + id + ".jsonl"), "prompt": .string("```\nremote: Total 107 (delta 80)\n```\nis the release out?")])
         }
@@ -392,6 +399,8 @@ final class ClaudeAppTests: AgentSignalTestCase {
         XCTAssertEqual(card("renamed")?.title, "Make AgentSignal more informative")
         XCTAssertEqual(card("tasks")?.title, "Release tests, Mac to Mac")
         XCTAssertEqual(card("bare")?.title, "Hunt for grouping bugs in the tracker")
+        XCTAssertEqual(card("default")?.title, "Restore the names", "the app's default name is never shown")
+        XCTAssertEqual(card("titled")?.title, "Export tests", "a real name from before the default one still counts")
         XCTAssertEqual(card("bare")?.lastAsk, "is the release out?", "pasted output is left out of the request line")
         XCTAssertEqual(card("bare")?.lastReport, "build installed; live checks pass", "the app's note on where it stands")
         XCTAssertNil(card("tasks")?.lastReport)
