@@ -16,7 +16,7 @@ There are no other dependencies to install.
 
 ```bash
 git clone https://github.com/trojanuary/agent-signal.git
-cd agentsignal
+cd agent-signal
 swift build                       # debug build
 ./scripts/build-app.sh            # release AgentSignal.app in build/
 ./scripts/build-app.sh --install  # also copies it to /Applications and opens it
@@ -79,10 +79,10 @@ with `-popoverMode agents`, `projects` or `usage` after the binary's name.
 
 1. Fork the repo and create a branch from `main`.
 2. Keep changes focused. One feature or fix per pull request is easiest to review.
-3. Add or update tests for behaviour changes, and update [TESTS.md](TESTS.md) if you add tests.
+3. Add or update tests for behavior changes, and update [TESTS.md](TESTS.md) if you add tests.
 4. Run `./scripts/check-leaks.sh` and `./scripts/test.sh` before pushing. CI runs both.
 5. If you change what the app reads, writes or sends, update "What it changes on your Mac" and
-   "Going online" in [docs/privacy.md](docs/privacy.md), and the short table in the README, to match.
+   "Going online" in [docs/privacy.md](docs/privacy.md) to match.
 
 ### Project rules
 

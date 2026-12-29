@@ -14,7 +14,7 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 | **Build** | Swift Package Manager, one executable target and one test target |
 | **Dependencies** | None. Only Apple frameworks plus the system SQLite3 library |
 | **Storage** | One JSON file (`data.json`) and one append-only event log (`events.jsonl`) |
-| **Network** | Six optional, read-only checks, all in one file (`Online.swift`) |
+| **Network** | Seven optional, read-only checks, all in one file (`Online.swift`) |
 | **Tests** | XCTest, run with `swift test`, no network or real accounts needed |
 | **CI/CD** | GitHub Actions on a macOS runner; tagged versions publish a DMG |
 
@@ -79,8 +79,8 @@ are always `Optional` so older files keep loading.
 macOS for reading Codex's and opencode's databases. No third-party code means nothing to audit
 for a tool that sits next to your logins, and nothing to break on a macOS update.
 
-**Network kept in one place.** All network access lives in `Online.swift`, every request is a
-read-only GET (or Codex's own CLI doing the asking), and each one has an off switch in Settings.
+**Network kept in one place.** All network access lives in `Online.swift`, every request
+only reads (some go through Codex's own CLI), and each one has an off switch in Settings.
 `SafetyTests` fails the build if networking code shows up in any other file, or if a request
 other than the known ones appears.
 
@@ -95,7 +95,7 @@ said it was working.
 
 ## Source layout
 
-Everything lives in `Sources/AgentSignal/`. Files are organised by job, not by layer, so a change
+Everything lives in `Sources/AgentSignal/`. Files are organized by job, not by layer, so a change
 to one agent or one feature usually touches one or two files.
 
 | File | Job |
@@ -212,7 +212,7 @@ There are two kinds of tests (details in [TESTS.md](TESTS.md)):
 ## Extending it
 
 **Adding an agent:** add a case to `AgentKind` in `Models.swift` and build. The compiler points at
-every `switch` that needs the new case (its app, colour, login folder, new-session command and so
+every `switch` that needs the new case (its app, color, login folder, new-session command and so
 on). Then add its install steps in `HookInstaller.swift`, map its event names in
 `Store.status(for:)`, draw its icon in `Views/Icons.swift`, and add a row to `SettingsView.swift`.
 

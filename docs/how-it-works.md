@@ -52,7 +52,7 @@ can't reach. It only **reads** these; it never changes them.
   AgentSignal reads the title, folder, times, SSH host and "waiting for you" flags, and nothing
   else (not your name or email). SSH sessions show the SSH host as their machine.
 - **Claude app projects:** projects you start in the Claude app run in the cloud, and the app
-  only keeps their name on your Mac. Each new one shows up as a grey Claude session in an
+  only keeps their name on your Mac. Each new one shows up as a gray Claude session in an
   **Untracked** group at the bottom of the Agents tab, and as a project in the Projects tab.
   Sessions it starts on your Mac (in a folder with the same name) are grouped under it. The first
   time, only your five newest are added.
@@ -62,10 +62,10 @@ can't reach. It only **reads** these; it never changes them.
   of the thread's first task list, else the task it was started with. These come from that
   session's transcript in `~/.claude/projects`; only those lines are read. Threads are separate pieces of work, so unlike
   Remote Control reconnects, older ones in the same folder aren't hidden. The project's own
-  coordinator runs in the cloud: it is the grey **Untracked** card named after the project.
+  coordinator runs in the cloud: it is the gray **Untracked** card named after the project.
 - **Cloud sessions working in a folder on your Mac:** the Claude app notes each command such a
   session runs here in its own log (`~/Library/Logs/Claude/main.log`), without the command itself.
-  AgentSignal reads the time and session id of those lines, from the end of the log, so the grey
+  AgentSignal reads the time and session id of those lines, from the end of the log, so the gray
   card can say when its cloud sessions were last active here.
 - **opencode:** its local session list, as a fallback when the plugin isn't installed.
 - **Cloud sessions:** your Claude Code cloud sessions and, if you turn it on, your Codex ones. These are online
@@ -115,7 +115,7 @@ AgentSignal only knows what the agents tell it or leave on your Mac. Here is whe
 
 | What | What you see | Why |
 | --- | --- | --- |
-| **Claude project threads that run in the cloud** (and other cloud sessions given a folder on your Mac) | With **Cloud sessions** on, each one gets its own card with its real title and status, under its project (see [Going online](privacy.md#going-online-exactly-what-it-does)). If it can't be looked up, one grey **Untracked** card per folder says how many cloud sessions it stands for and when one last ran a command on your Mac. A thread that was never given a folder on this Mac shows nothing, so the same project can show different threads on two Macs (see [Using more than one Mac](../README.md#using-more-than-one-mac)). The project's own chat never shows | The Mac keeps only their ids. Anthropic's session list leaves them out, so each is asked for by id. |
+| **Claude project threads that run in the cloud** (and other cloud sessions given a folder on your Mac) | With **Cloud sessions** on, each one gets its own card with its real title and status, under its project (see [Going online](privacy.md#going-online-exactly-what-it-does)). If it can't be looked up, one gray **Untracked** card per folder says how many cloud sessions it stands for and when one last ran a command on your Mac. A thread that was never given a folder on this Mac shows nothing, so the same project can show different threads on two Macs (see [Using more than one Mac](#using-more-than-one-mac)). The project's own chat never shows | The Mac keeps only their ids. Anthropic's session list leaves them out, so each is asked for by id. |
 | **Claude chats and newer Cowork sessions** in the Claude app | Nothing | Chats live only on claude.ai (see [Ideas for later](#ideas-for-later)). Since November 2026, Cowork runs inside the Claude app's own virtual machine and no longer leaves a record on your Mac. Code tab sessions are still tracked. |
 | **Antigravity agents running remotely** | Nothing | Reaching them would mean using Antigravity's login or its local server, which AgentSignal never does (see [Antigravity safety](privacy.md#antigravity-safety)). |
 | **Agents on another computer** (SSH, Parsec), except Claude app SSH sessions | Nothing, unless you add it by hand. Claude Code there with **Remote Control** on does show up, as "Another computer" (Anthropic's list doesn't say which one), in its repo's project | Hooks only run on the machine the agent runs on. Use **+ New → Track a session by hand**. |
@@ -123,7 +123,24 @@ AgentSignal only knows what the agents tell it or leave on your Mac. Here is whe
 | **Claude and Codex cloud sessions** | Status up to 2 minutes late; only the last 24 hours | They're checked every 2 minutes, and only while **Cloud sessions** is on (for Codex, also **Codex cloud sessions**). |
 | **An agent that ends without saying so** (crash, closed window, killed process) | May stay **Working** | AgentSignal never changes a status just because time passed. Terminal sessions are marked Stopped when their process is gone (or its number now belongs to a newer program); otherwise click the card and use **Mark as…**. |
 | **Antigravity usage** | Gemini models only, updated when you click ↻ | AgentSignal never asks Google itself; it reads what agy reports. |
+| **Cursor's and VS Code's own agents** | Nothing | AgentSignal has no hooks for them. Claude Code or Codex running in their terminals does show up. |
+| **API-key spending** | Nothing | AgentSignal shows subscription limits only. |
 | **Claude limits on free plans**, and token counts per session | Nothing | Free plans have no limits to show (Team and Enterprise seats haven't been tested); per-session token counts aren't built yet. |
+
+## Using more than one Mac
+
+Each Mac's AgentSignal shows what that Mac can see. Nothing is synced between Macs.
+
+| | Shows on |
+| --- | --- |
+| Sessions running on a Mac (terminal, Claude app Code tab, Codex, opencode, Antigravity) | That Mac only |
+| Claude Code on the web and Codex cloud sessions | Every Mac signed in to the account |
+| Claude Code with **Remote Control** on, running on another computer | Every Mac signed in to the account, as "Another computer" |
+| **claude.ai project threads** | Only a Mac where the thread was given a folder. Anthropic's session list leaves project threads out, so AgentSignal only finds the ones the Claude app noted on that Mac |
+| A claude.ai project's own chat | Nowhere |
+| Usage limits | Every Mac signed in to the account |
+
+So on a new Mac, a project's threads appear only once one of them works in a folder there.
 
 ## Ideas for later
 

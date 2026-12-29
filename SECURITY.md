@@ -28,8 +28,8 @@ Anything that breaks one of the promises in [Privacy and safety](docs/privacy.md
 ## Checking a download
 
 Each release lists the DMG's SHA-256 checksum, and a `.sha256` file is attached next to it. Check
-yours with `shasum -a 256 AgentSignal.dmg`. The app isn't signed with an Apple developer
-certificate yet; building it yourself (see the README) is the way to run only code you've read.
+yours with `shasum -a 256 AgentSignal.dmg`. The app and DMG are signed with an Apple Developer ID
+and notarized by Apple. To run only code you've read, [build it yourself](README.md#build-from-source).
 
 ## Supported versions
 
