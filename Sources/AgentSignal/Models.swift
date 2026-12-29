@@ -217,6 +217,10 @@ struct Session: Codable, Identifiable, Hashable {
 struct UsageWindow: Codable, Hashable {
     var name: String          // "5-hour", "Weekly" or "Monthly"
     var usedPercent: Double
+    /// The number shown everywhere, so an alert and its bar always agree.
+    var percent: Int { Int(usedPercent.rounded()) }
+    /// From here on the bar turns orange, Attention lists it and a pop-up is sent.
+    var nearlyFull: Bool { percent >= 85 }
     var resetsAt: Date?
 
     /// The reset time to the nearest minute. Two answers about one window can differ by a fraction of a second.

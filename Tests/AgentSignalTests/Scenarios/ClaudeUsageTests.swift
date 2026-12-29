@@ -353,10 +353,20 @@ final class ClaudeUsageTests: ReplayTestCase {
 
     // The status line reports fractions; the card and the alert line should show the same number.
     func test_theAlertShowsTheSamePercentAsTheBar() {
-        XCTExpectFailure("Known issue 64: An alert and its bar can differ by 1%")
         statusLine(week: (90.7, inHours(50))); tick()
         XCTAssertEqual(bars, ["Weekly 91%"])
         XCTAssertEqual(limitLines, ["Weekly 91% used"])
+    }
+
+    // 84.6% shows as 85%, so it counts as 85% everywhere; 84.4% shows as 84% and nothing warns.
+    func test_theWarningStartsAtTheNumberTheBarShows() {
+        XCTAssertTrue(UsageWindow(name: "Weekly", usedPercent: 84.6).nearlyFull)
+        XCTAssertTrue(UsageWindow(name: "Weekly", usedPercent: 85).nearlyFull)
+        XCTAssertFalse(UsageWindow(name: "Weekly", usedPercent: 84.4).nearlyFull)
+        statusLine(week: (84.6, inHours(50))); tick()
+        XCTAssertEqual(bars, ["Weekly 85%"])
+        XCTAssertEqual(limitLines, ["Weekly 85% used"])
+        XCTAssertEqual(popups, ["full Weekly"])
     }
 
     // With live usage off, after an extra-usage grant the terminal you use reports less, and the bar follows it.

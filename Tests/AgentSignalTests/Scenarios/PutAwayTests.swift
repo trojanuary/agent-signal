@@ -51,6 +51,18 @@ final class PutAwayTests: ReplayTestCase {
         XCTAssertTrue(store.longStopped.isEmpty)
     }
 
+    // Hide a project whose session ran on a server: neither the project nor the server is listed or offered anymore.
+    func test_aHiddenProjectLeavesTheSidebarAndMenus() {
+        claude("UserPromptSubmit", ask: "Fix login"); tick()
+        let app = store.project(card("s1")!.projectID)!
+        store.data.sessions[0].machine = "gpu-box"
+        XCTAssertEqual(store.shownMachines.sorted(), ["gpu-box", store.machineName].sorted())
+        XCTAssertTrue(store.shownProjects.contains { $0.id == app.id })
+        store.setHidden(app, true)
+        XCTAssertEqual(store.shownMachines, [store.machineName])
+        XCTAssertFalse(store.shownProjects.contains { $0.id == app.id })
+    }
+
     // You open agy, hide its Starting card, then type your first request.
     func test_firstRequestBringsBackAnAgyCardHiddenWhileStarting() {
         hook(.agy, "SessionStart", "g1", folder: "/work/app", configDir: Paths.home + "/.gemini"); tick()

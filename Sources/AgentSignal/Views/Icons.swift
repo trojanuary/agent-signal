@@ -90,7 +90,7 @@ func machineSymbol(_ name: String) -> String {
     let n = name.lowercased()
     if n == "cloud" { return "cloud" }
     if n == "another computer" { return "desktopcomputer" }
-    if n.contains("ssh") || n.contains("hpc") || n.contains("login") || n.contains("server") { return "server.rack" }
+    if ["ssh", "hpc", "login", "server", "gpu", "box", "node", "cluster"].contains(where: n.contains) { return "server.rack" }
     if n.contains("studio") || n.contains("mini") || n.contains("imac") { return "desktopcomputer" }
     return "laptopcomputer"
 }

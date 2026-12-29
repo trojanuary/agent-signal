@@ -114,14 +114,14 @@ final class Store {
         _ = attentionVersion
         var items: [AttentionItem] = []
         for account in data.accounts {
-            for w in account.currentUsage where w.usedPercent >= 85 {
+            for w in account.currentUsage where w.nearlyFull {
                 let resets = w.resetsAt.map { "Resets " + $0.formatted(.dateTime.weekday().hour().minute()) } ?? ""
                 // Keyed by the hour it resets in: the same window reads a few minutes apart from one source to the next.
                 let hour = Int((w.resetsAt?.timeIntervalSince1970 ?? 0) / 3600)
                 let key = { (h: Int) in "usage \(account.id) \(w.name) h\(h)" }
                 items.append(AttentionItem(id: nameKeptWhileSnoozed("usage \(account.id) \(w.name) h", hour) { abs($0 - hour) <= 1 },
                                            symbol: "gauge.with.dots.needle.100percent",
-                                           text: "\(title(of: account)): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
+                                           text: "\(title(of: account)): \(w.name) \(w.percent)% used", detail: resets,
                                            action: .usage(account.id), alsoHides: [key(hour - 1), key(hour), key(hour + 1)]))
             }
         }
@@ -189,7 +189,7 @@ final class Store {
             // One card less is nothing new, so a snooze holds until a session that stopped later joins.
             items.append(AttentionItem(id: nameKeptWhileSnoozed("stopped ", newest) { $0 >= newest }, symbol: "stop.circle",
                                        text: old.count == 1 ? "1 session stopped for 2+ days" : "\(old.count) sessions stopped for 2+ days",
-                                       detail: "Show outlines them. Hide hides them", action: .longStopped))
+                                       detail: "Still needed?", action: .longStopped))
         }
         let hidden = Set(UserDefaults.standard.stringArray(forKey: "hiddenAttention") ?? [])
         return items.filter { item in
@@ -270,10 +270,10 @@ final class Store {
                     sent.contains { $0.hasPrefix(kind + window) && abs((Double($0.dropFirst((kind + window).count)) ?? 0) - w.resetMinute) <= 600 }
                 }
                 let resetText = "Resets \(resets.formatted(.dateTime.weekday().hour().minute()))."
-                if w.usedPercent >= 85 {
+                if w.nearlyFull {
                     guard !wasSent("full ") else { continue }
                     sent.append("full " + key)
-                    post(title: "\(title(of: account)): \(w.name) \(Int(w.usedPercent))% used", body: resetText, id: "limit full " + key)
+                    post(title: "\(title(of: account)): \(w.name) \(w.percent)% used", body: resetText, id: "limit full " + key)
                 } else if let out = w.runsOut(now: now), !wasSent("pace ") {
                     sent.append("pace " + key)
                     post(title: "\(title(of: account)): \(w.name) limit is going fast",
@@ -317,6 +317,11 @@ final class Store {
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
+
+    /// The projects to list or offer in a menu: not the ones you hid.
+    var shownProjects: [Project] { orderedProjects.filter { $0.hidden != true } }
+    /// Machines with a session in the lists, and always this Mac.
+    var shownMachines: [String] { Set(sessions.map(\.machine) + [machineName]).sorted() }
 
     /// Drops a dragged project just before another one (nil: at the end). From then on every
     /// project has a place of its own, so the order stays as you left it.
