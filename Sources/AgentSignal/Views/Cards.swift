@@ -72,32 +72,28 @@ struct SessionCard: View {
                     // Where it stands (the Claude app's note after a turn), else what you last asked it,
                     // when that says more than the title does.
                     if let report = session.lastReport, !report.isEmpty {
-                        Text(report).font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        Text(report).font(.system(size: 11)).foregroundStyle(Theme.cardDetail).lineLimit(1)
                             .help("Where it stands: " + report + (session.lastAsk.map { "\nYour latest request: " + $0 } ?? ""))
                     } else if let ask = session.lastAsk, !ask.isEmpty, !ask.hasPrefix(session.title.replacingOccurrences(of: "…", with: "")) {
-                        Text(ask).font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        Text(ask).font(.system(size: 11)).foregroundStyle(Theme.cardDetail).lineLimit(1)
                             .help("Your latest request: " + ask)
                     }
                     PlaceChips(machine: session.machine, folder: session.folder)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
+                    // While the pointer is on the card, its buttons take the status's place, so they
+                    // never cover the name or the folder.
                     StatusLabel(session: session).padding(.top, 1)
-                    Spacer(minLength: 0)   // pushes the buttons down onto the chips row
-                    // Always there: Open on finished and needs-you cards, and until when a card is snoozed.
+                        .opacity(hovering ? 0 : 1)
+                        .overlay(alignment: .trailing) { if hovering { hoverButtons } }
+                    Spacer(minLength: 0)   // pushes Open down onto the chips row
+                    // Open is always there on finished and needs-you cards, on stopped ones only while the
+                    // pointer is on them. A snoozed card also shows until when.
                     HStack(spacing: 3) {
                         if snoozed { SnoozeButton(key: Store.snoozeKey(session)) }
                         if session.status == .needsYou || session.status == .finished { openButton }
-                    }
-                }
-                // The rest float over the card while the pointer is on it, so the name and folder keep
-                // their room. Moved out by its own padding, which keeps Open exactly where it was.
-                .overlay(alignment: .bottomTrailing) {
-                    if hovering {
-                        hoverButtons.padding(3)
-                            .background(Theme.cardRaised, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.chipBorder))
-                            .offset(x: 3, y: 3)
+                        else if !working { openButton.opacity(hovering ? 1 : 0).allowsHitTesting(hovering) }
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -142,10 +138,10 @@ struct SessionCard: View {
         pill(openTitle, help: "Open where it runs") { Actions.open(session) }
     }
 
-    /// Snooze (waiting cards), ✓ finished, ■ stop or ▶ resume, hide, and Open except on working cards.
+    /// Snooze (waiting cards), ✓ finished, ■ stop or ▶ resume, and hide.
     private var hoverButtons: some View {
         HStack(spacing: 3) {
-            if session.status == .needsYou { SnoozeButton(key: Store.snoozeKey(session)) }
+            if session.status == .needsYou, !snoozed { SnoozeButton(key: Store.snoozeKey(session)) }
             if working || session.status == .needsYou {
                 pill(symbol: "checkmark", help: "Mark as finished") { store.setStatus(session, .finished) }
             }
@@ -170,7 +166,6 @@ struct SessionCard: View {
             pill(symbol: "eye.slash", help: "Hide this session. It comes back when the agent is active in it again.") {
                 store.setHidden(session, true)
             }
-            if !working { openButton }
         }
         .fixedSize()
     }
@@ -210,7 +205,7 @@ struct SessionCard: View {
     private var glassTint: Color? {
         // Selection shows as a border, so the status tint stays.
         return switch session.status {
-        case .needsYou: Theme.amber.opacity(0.22)
+        case .needsYou: Theme.amber.opacity(0.08)   // more turns the card brown and its text hard to read
         case .working, .starting: Theme.blue.opacity(0.10)
         case .finished: Theme.green.opacity(0.08)
         case .stopped, .untracked: nil

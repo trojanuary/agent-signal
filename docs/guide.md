@@ -156,7 +156,7 @@ From top to bottom:
    - Point at a **Needs you** card for its **moon**: snooze it like an Attention item. It moves to
      the end of the group, dimmed, with the time it wakes, and a new request from that session isn't snoozed.
    - **Open** appears on Finished and Needs you cards, and on any card when you hover. It reads
-     **Open in App** when the session runs in a desktop app rather than a terminal. Hovering shows small buttons: on a Working card **✓** (mark finished), **■ Stop** and
+     **Open in App** when the session runs in a desktop app rather than a terminal. Hovering shows small buttons in place of the status: on a Working card **✓** (mark finished), **■ Stop** and
      **hide** (the crossed-out eye); on a stopped card **▶ Resume** and hide. For a terminal session ■ interrupts it
      and ▶ resumes it in a new terminal (see [Open, Stop, Resume](#open-stop-resume)). AgentSignal can't reach
      sessions in an app or the cloud, so there ■ only marks it stopped and ▶ opens it.
