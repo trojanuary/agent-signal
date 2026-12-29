@@ -221,8 +221,10 @@ enum ClaudeApp {
                 else { break }
                 let lineEnd = data[start...].firstIndex(of: 0x0A) ?? data.endIndex
                 if let json = try? JSONSerialization.jsonObject(with: data[start..<lineEnd]) as? [String: Any] {
-                    if let title = (json[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
-                    break
+                    let title = (json[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if title.isEmpty { break }
+                    if !isPlaceholder(title) { return title }
+                    // "Local session (from a project)" is no name: look for an older one.
                 }
                 end = start
             }
