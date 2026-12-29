@@ -9,12 +9,18 @@ AgentSignal tells you from the Mac menu bar, and takes you to the right terminal
 macOS 14 or later · Apple silicon · free and open source</p>
 
 <p align="center">
-  <img src="docs/images/hero.gif" width="900" alt="AgentSignal in use: the menu bar icon shows a warning triangle with a count, and clicking it opens the list of agents. Allow answers a permission request, Open jumps to the waiting terminal tab, and the Usage tab shows each account's limits">
+  <img src="docs/images/hero.gif" width="900" alt="AgentSignal in use: the menu bar icon shows a warning triangle with a count, and the list of agents is open below it. Allow answers a permission request, Open jumps to the waiting terminal tab, the Usage tab shows each account's limits, and the full window shows every project and session at once">
 </p>
 
 You start Claude Code in one tab and Codex in another, then go do something else. Ten minutes later
 you find out one of them stopped right away to ask if it could run `npm test`. AgentSignal puts a ⚠
 in the menu bar when that happens.
+
+The full window shows everything at once: your projects, every session, and what's left on each account.
+
+<p align="center">
+  <img src="docs/images/main-window.png" width="900" alt="The full window: projects, sessions, machines and accounts in the sidebar, every session in a table grouped by project, and 5-hour and weekly usage for each account at the bottom">
+</p>
 
 - **See who needs you.** Every session is listed as waiting, working, finished or stopped, and you
   get a notification when one needs you or finishes.
