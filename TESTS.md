@@ -287,7 +287,7 @@ above each test tells its story.
 
 ## Known issues
 
-11 of the 427 scenarios show something that is wrong today. Each has a line such as
+11 of the 431 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
 
