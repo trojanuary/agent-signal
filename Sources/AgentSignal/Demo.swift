@@ -77,7 +77,7 @@ enum Demo {
             s.started = s.lastActivity.addingTimeInterval(-40 * 60)
             return s
         }
-        var waiting = session("demo-1", .claude, claude, checkout, "Retry failed payment webhooks", .needsYou, minutesAgo: 1, runsIn: .terminal)
+        var waiting = session("demo-1", .claude, claude, checkout, "Retry failed webhooks", .needsYou, minutesAgo: 1, runsIn: .terminal)
         waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?", decisionID: UUID().uuidString)]   // with Allow and Deny
         waiting.lastAsk = "retry three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
