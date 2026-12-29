@@ -15,6 +15,7 @@ enum Demo {
     /// AGENTSIGNAL_DEMO_OLD=1 makes two sessions long-stopped, for the reminder with Show and Hide;
     /// AGENTSIGNAL_DEMO_SNOOZE=1 snoozes the waiting session for an hour;
     /// AGENTSIGNAL_DEMO_UPDATE=1 shows the "Update available" badge;
+    /// AGENTSIGNAL_DEMO_TTY=/dev/ttys001 makes a second session wait in that Terminal tab, so Open has a real tab to jump to;
     /// AGENTSIGNAL_DEMO_PAUSED=1 makes Claude's usage and cloud sessions wait for Claude Code to renew its login.
     @MainActor static func decorate(_ store: Store) {
         let env = ProcessInfo.processInfo.environment
@@ -27,6 +28,12 @@ enum Demo {
             Updater.shared.release = Online.Release(version: "1.0.0", dmg: Online.latestReleaseURL, page: Online.latestReleaseURL)
         }
         if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = [Paths.claude]; store.claudeCloudPaused = [Paths.claude] }
+        if let tty = env["AGENTSIGNAL_DEMO_TTY"], let i = store.data.sessions.firstIndex(where: { $0.id == "demo-3" }) {
+            store.data.sessions[i].runsIn = .terminal
+            store.data.sessions[i].tty = tty
+            store.data.sessions[i].status = .needsYou
+            store.data.sessions[i].requests = [.init(text: "Delete the 3 pages nothing links to?")]
+        }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
         store.demoDrop = env["AGENTSIGNAL_DEMO_DROP"].flatMap { name in store.data.projects.first { $0.name == name }?.id }
         if env["AGENTSIGNAL_DEMO_OLD"] != nil {
@@ -46,7 +53,7 @@ enum Demo {
 
         var claude = Account(agent: .claude, configDir: home + "/.claude")
         claude.email = "you@example.com"
-        claude.usage = [window("5-hour", 34, hours: 3), window("Weekly", 61, hours: 70), window("Weekly Fable", 92, hours: 70)]
+        claude.usage = [window("5-hour", 34, hours: 3), window("Weekly", 92, hours: 70)]
         var codexWork = Account(agent: .codex, label: "Business", configDir: home + "/.codex")
         codexWork.email = "you@company.com"; codexWork.plan = "Business"; codexWork.workspace = "plan:business"
         codexWork.usage = [window("5-hour", 18, hours: 4), window("Weekly", 40, hours: 100)]
@@ -70,7 +77,7 @@ enum Demo {
             return s
         }
         var waiting = session("demo-1", .claude, claude, checkout, "Add retries to the payment webhook", .needsYou, minutesAgo: 1, runsIn: .terminal)
-        waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?")]
+        waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?", decisionID: UUID().uuidString)]   // with Allow and Deny
         waiting.lastAsk = "retry failed webhooks three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
         cloud.folder = ""
@@ -90,7 +97,7 @@ enum Demo {
             cloud,
             lines(session("demo-5", .agy, agy, mobile, "Write onboarding tests", .finished, minutesAgo: 6, runsIn: .antigravityApp),
                   ask: "cover the sign-up screens first"),
-            lines(session("demo-6", .claude, claude, research, "Train the tokenizer", .finished, minutesAgo: 14, runsIn: .claudeApp, machine: "gpu-box"),
+            lines(session("demo-6", .claude, claude, research, "Train the tokenizer", .finished, minutesAgo: 14, runsIn: .ghostty, machine: "gpu-box"),
                   ask: "train on the cleaned corpus and compare with last week's run",
                   report: "run 14 done: 2.1% fewer tokens than run 13; results in eval.md"),
             lines(session("demo-7", .codex, codexHome, checkout, "Explain the retry logic", .stopped, minutesAgo: 90, runsIn: .terminal),
