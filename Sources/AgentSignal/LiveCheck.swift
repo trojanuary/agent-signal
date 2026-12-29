@@ -11,18 +11,20 @@ enum LiveCheck {
     static func run() -> Never {
         print("AgentSignal live checks (your real logins; nothing secret is printed)\n")
 
-        // Claude
-        if let problem = Online.claudeLoginProblem() {
-            report("Claude live usage", false, problem)
-            report("Claude cloud sessions", false, problem)
-        } else {
-            wait("Claude live usage") { finish in
-                Online.fetchClaudeUsage(now: true, refused: { finish(false, "Anthropic refused the sign-in") }) { windows in
+        // Claude, once per login folder
+        for (index, home) in HookInstaller.claudeHomes.enumerated() {
+            let name = "login \(index + 1)"
+            if let problem = Online.claudeLoginProblem(home: home) {
+                report("Claude live usage and cloud sessions, \(name)", false, problem)
+                continue
+            }
+            wait("Claude live usage, \(name)") { finish in
+                Online.fetchClaudeUsage(home: home, now: true, refused: { finish(false, "Anthropic refused the sign-in") }) { windows in
                     finish(!windows.isEmpty, "\(windows.count) usage windows")
                 }
             }
-            wait("Claude cloud sessions") { finish in
-                Online.fetchClaudeCloudSessions(now: true) { sessions in
+            wait("Claude cloud sessions, \(name)") { finish in
+                Online.fetchClaudeCloudSessions(home: home, now: true) { sessions in
                     finish(true, "\(sessions.count) sessions")
                 }
             }

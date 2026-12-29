@@ -64,9 +64,9 @@ final class FakeLoginTests: AgentSignalTestCase {
         store.fetchCloudSessions(now: true)
         pause(1)
         XCTAssertTrue(FakeServer.requests.isEmpty, "an old token is never sent; AgentSignal waits for Claude Code to renew it")
-        XCTAssertTrue(store.claudeUsagePaused, "the card says why it isn't updating")
-        XCTAssertTrue(store.claudeCloudPaused, "and that cloud sessions wait too")
-        XCTAssertTrue(Online.claudeLoginProblem()?.contains("expired") == true, "AgentSignal check says so instead of \"no answer\"")
+        XCTAssertTrue(store.claudeUsagePaused.contains(Paths.claude), "the card says why it isn't updating")
+        XCTAssertTrue(store.claudeCloudPaused.contains(Paths.claude), "and that cloud sessions wait too")
+        XCTAssertTrue(Online.claudeLoginProblem(home: Paths.claude)?.contains("expired") == true, "AgentSignal check says so instead of \"no answer\"")
         XCTAssertFalse(store.attention.contains { $0.id.hasPrefix("claude sign-in") }, "it happens every day, so it's no alert")
     }
 
@@ -74,14 +74,14 @@ final class FakeLoginTests: AgentSignalTestCase {
         fakeClaudeLogin(expiresIn: -60)
         let store = Store(live: false)
         store.fetchCloudSessions(now: true)
-        XCTAssertTrue(store.claudeCloudPaused)
+        XCTAssertTrue(store.claudeCloudPaused.contains(Paths.claude))
 
         fakeClaudeLogin(expiresIn: 3600)
         FakeServer.routes["/v1/code/sessions"] = (200, #"{"data":[]}"#)
         Online.lastRequest = [:]
         store.fetchCloudSessions(now: true)
-        XCTAssertTrue(waitFor { !store.claudeCloudPaused }, "the note goes away with the first answer")
-        XCTAssertNil(Online.claudeLoginProblem())
+        XCTAssertTrue(waitFor { store.claudeCloudPaused.isEmpty }, "the note goes away with the first answer")
+        XCTAssertNil(Online.claudeLoginProblem(home: Paths.claude))
     }
 
     func test_L12_nothingIsSentBeforeSetupIsDone() {
@@ -95,7 +95,7 @@ final class FakeLoginTests: AgentSignalTestCase {
         store.checkSignInEnds()
         pause(1)
         XCTAssertTrue(FakeServer.requests.isEmpty)
-        XCTAssertNil(store.claudeSignInEnds, "the sign-in isn't even read")
+        XCTAssertEqual(store.claudeSignInEnds, [:], "the sign-in isn't even read")
     }
 
     func test_L10_warnsTwoDaysBeforeClaudeSignInEnds() {
@@ -174,8 +174,8 @@ final class FakeLoginTests: AgentSignalTestCase {
         let store = Store(live: false)
         store.discoverAccounts()
         store.fetchLiveClaudeUsage(now: true)
-        XCTAssertTrue(waitFor { Online.backoffUntil["usage"] != nil })
-        XCTAssertGreaterThan(Online.backoffUntil["usage"]!.timeIntervalSinceNow, 3500)
+        XCTAssertTrue(waitFor { Online.backoffUntil["usage " + Paths.claude] != nil })
+        XCTAssertGreaterThan(Online.backoffUntil["usage " + Paths.claude]!.timeIntervalSinceNow, 3500)
 
         Online.lastRequest = [:]          // even the refresh button doesn't ask again
         store.fetchLiveClaudeUsage(now: true)

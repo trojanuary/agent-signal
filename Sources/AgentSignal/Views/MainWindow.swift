@@ -361,7 +361,7 @@ struct MainWindow: View {
                             .foregroundStyle(.secondary).frame(width: 12)
                         Text("Usage by account").capsLabel()
                         if !usageOpen, let top = highestUsage {
-                            Text("highest: \(top.0.title) \(Int(top.1.usedPercent))% \(top.1.name.lowercased())")
+                            Text("highest: \(store.title(of: top.0)) \(Int(top.1.usedPercent))% \(top.1.name.lowercased())")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     }

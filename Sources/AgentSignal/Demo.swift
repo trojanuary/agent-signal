@@ -26,7 +26,7 @@ enum Demo {
         if env["AGENTSIGNAL_DEMO_UPDATE"] != nil {
             Updater.shared.release = Online.Release(version: "1.0.0", dmg: Online.latestReleaseURL, page: Online.latestReleaseURL)
         }
-        if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = true; store.claudeCloudPaused = true }
+        if env["AGENTSIGNAL_DEMO_PAUSED"] != nil { store.claudeUsagePaused = [Paths.claude]; store.claudeCloudPaused = [Paths.claude] }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
         store.demoDrop = env["AGENTSIGNAL_DEMO_DROP"].flatMap { name in store.data.projects.first { $0.name == name }?.id }
         if env["AGENTSIGNAL_DEMO_OLD"] != nil {

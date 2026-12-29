@@ -55,6 +55,8 @@ enum ClaudeApp {
         var id, title, folder: String
         var recordID = ""   // the app's own id (local_…); `id` is the Claude Code session id when known
         var sshHost: String?
+        /// The Claude organization the app was signed in to. Its records are in <account>/<organization>/.
+        var organization = ""
         var cowork: Bool
         var remoteControl = false
         /// A thread of a Claude project, and its first request when the app left it untitled.
@@ -77,6 +79,7 @@ enum ClaudeApp {
         let code = recordFiles(in: codeFolder, since: since).compactMap { url -> Found? in
             guard let r = decode(CodeRecord.self, url) else { return nil }
             var f = found(code: r, now: now)
+            f.organization = url.deletingLastPathComponent().lastPathComponent
             if r.isArchived == true { f.archived = modified(url) }   // the record itself doesn't say when
             if f.projectThread, f.title.isEmpty, let cli = r.cliSessionId {
                 f.firstAsk = firstAsk(transcriptHead: transcriptHead(session: cli, folder: r.cwd ?? ""))
@@ -86,7 +89,9 @@ enum ClaudeApp {
         let cowork = recordFiles(in: coworkFolder, since: since).compactMap { url -> Found? in
             guard let r = decode(CoworkRecord.self, url) else { return nil }
             let audit = url.deletingPathExtension().appendingPathComponent("audit.jsonl")
-            return found(cowork: r, auditTail: tail(of: audit), now: now)
+            var f = found(cowork: r, auditTail: tail(of: audit), now: now)
+            f.organization = url.deletingLastPathComponent().lastPathComponent
+            return f
         }
         return code + cowork
     }
@@ -131,7 +136,7 @@ enum ClaudeApp {
 
     /// Claude app projects, oldest first. The app lists them in
     /// local-agent-mode-sessions/<account>/<org>/remote-session-spaces.json with only an id and a folder name.
-    static func projectSpaces() -> [(id: String, name: String)] {
+    static func projectSpaces() -> [(id: String, name: String, organization: String)] {
         struct File: Decodable {
             struct Entry: Decodable { var sessionId: String; var folders: [String]? }
             var entries: [Entry]
@@ -139,9 +144,11 @@ enum ClaudeApp {
         let fm = FileManager.default
         func children(_ path: String) -> [String] { ((try? fm.contentsOfDirectory(atPath: path)) ?? []).map { path + "/" + $0 } }
         return children(coworkFolder).flatMap(children)
-            .compactMap { decode(File.self, URL(fileURLWithPath: $0 + "/remote-session-spaces.json")) }
-            .flatMap(\.entries)
-            .compactMap { e in e.folders?.first.map { (e.sessionId, ($0 as NSString).lastPathComponent) } }
+            .flatMap { folder in
+                (decode(File.self, URL(fileURLWithPath: folder + "/remote-session-spaces.json"))?.entries ?? []).compactMap { e in
+                    e.folders?.first.map { (e.sessionId, ($0 as NSString).lastPathComponent, (folder as NSString).lastPathComponent) }
+                }
+            }
     }
 
     /// When each cloud session last ran a command on this Mac. A cloud session that was given a

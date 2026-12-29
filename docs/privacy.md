@@ -25,7 +25,12 @@ from the first request:
 - **Your Claude login** is read for each request from the macOS keychain item
   "Claude Code-credentials" (or `~/.claude/.credentials.json` if Claude Code keeps it there).
   macOS may ask once whether `security` may use it; click **Always Allow**. It's never saved,
-  logged, refreshed or sent anywhere else.
+  logged, refreshed or sent anywhere else. Every other Claude login has an item of its own,
+  "Claude Code-credentials-" and eight characters (or `.credentials.json` in its folder), so macOS may ask once for each.
+- **With several accounts**, the Claude and Codex checks above run once for each login, each with that login only.
+  A second login whose account you removed in AgentSignal isn't read for them anymore.
+- **Adding an account** runs `claude auth login` or `codex login` in Terminal. You sign in there and in your browser;
+  AgentSignal doesn't see your password or the code. It only notices that the folder is signed in.
 - **A hard refresh has the agent renew its own login.** Only when you pick
   [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude auth status`, or asks
   Codex's own `codex app-server` to renew its login. Those programs go online themselves and save the new login
@@ -85,18 +90,18 @@ macOS may ask for these permissions:
 
 | Permission | When | Why |
 | --- | --- | --- |
-| **Keychain** ("security wants to use … Claude Code-credentials") | First live Claude check | To read your Claude login for the usage and cloud-session checks |
+| **Keychain** ("security wants to use … Claude Code-credentials") | First live Claude check, once for each Claude login | To read your Claude login for the usage and cloud-session checks |
 | **Automation → Terminal / iTerm2 / Ghostty** | First time you click Open on a terminal session | To bring that exact tab to the front |
 | **Notifications** | First launch | To tell you when an agent needs you, finishes or stops |
 
 ## What it changes on your Mac
 
-Only when you click **Install** (or run `AgentSignal install ...`). Before the first change, each
+Only when you click **Install** or **Connect** (or run `AgentSignal install ...`), or add an account for an agent you already connected. Before the first change, each
 file is backed up once as `<file>.agentsignal-backup`.
 
 | Agent | File | Change |
 | --- | --- | --- |
-| Claude | `~/.claude/settings.json` | Adds AgentSignal entries under `hooks`; optionally sets `statusLine` |
+| Claude | `~/.claude/settings.json` (and each `~/.claude-*` folder you've signed in to) | Adds AgentSignal entries under `hooks`; optionally sets `statusLine` |
 | Codex | `~/.codex/hooks.json` (and each `~/.codex-*` folder you've signed in to) | Adds AgentSignal entries under `hooks`. **Trust hooks** has Codex's own app server write their `trusted_hash` to that folder's `config.toml` |
 | opencode | `~/.config/opencode/plugins/agentsignal.js` | A small new plugin file |
 | Antigravity | `~/.gemini/config/hooks.json` | Adds one `agentsignal` block |

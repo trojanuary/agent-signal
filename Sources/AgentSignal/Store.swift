@@ -51,6 +51,7 @@ final class Store {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.everySecond() }
         }
+        followClaudeLogins()
         refreshCodexUsage()
         refreshCodexSessions()
         readClaudeCachedUsage()
@@ -81,13 +82,15 @@ final class Store {
     var signInNeeded: Set<String> = [] {
         didSet { oldValue.subtracting(signInNeeded).forEach { forgetHidden("login \($0)") } }
     }
-    /// Anthropic refused Claude Code's sign-in, so live Claude usage can't update until `claude` runs once.
-    var claudeSignInExpired = false { didSet { if !claudeSignInExpired { forgetHidden("claude sign-in") } } }
-    /// Claude Code hasn't run for a few hours, so its access token is old and live usage waits for it.
+    /// Claude login folders whose sign-in Anthropic refused, so their live usage can't update until `claude` runs once.
+    var claudeSignInExpired: Set<String> = [] {
+        didSet { oldValue.subtracting(claudeSignInExpired).forEach { forgetHidden(claudeSignInAlert($0)) } }
+    }
+    /// Login folders where Claude Code hasn't run for a few hours, so its access token is old and live usage waits for it.
     /// Happens every day and fixes itself, so the usage card mentions it and Attention doesn't.
-    var claudeUsagePaused = false
+    var claudeUsagePaused: Set<String> = []
     /// The same for the cloud session list: Claude cloud cards keep their last status until then.
-    var claudeCloudPaused = false
+    var claudeCloudPaused: Set<String> = []
     /// Codex was installed with npm and its `node` can't be found, so it can't start.
     var codexNeedsNode = false { didSet { if !codexNeedsNode { forgetHidden("codex needs node") } } }
 
@@ -118,15 +121,16 @@ final class Store {
                 let key = { (h: Int) in "usage \(account.id) \(w.name) h\(h)" }
                 items.append(AttentionItem(id: nameKeptWhileSnoozed("usage \(account.id) \(w.name) h", hour) { abs($0 - hour) <= 1 },
                                            symbol: "gauge.with.dots.needle.100percent",
-                                           text: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
+                                           text: "\(title(of: account)): \(w.name) \(Int(w.usedPercent))% used", detail: resets,
                                            action: .usage(account.id), alsoHides: [key(hour - 1), key(hour), key(hour + 1)]))
             }
         }
-        if let end = claudeSignInEnds, end.timeIntervalSinceNow < Store.signInWarning {
+        for (home, end) in claudeSignInEnds.sorted(by: { $0.key < $1.key }) where end.timeIntervalSinceNow < Store.signInWarning {
             let when = end.formatted(.dateTime.weekday().month().day().hour().minute())
-            items.append(AttentionItem(id: "claude sign-in ends \(Int(end.timeIntervalSince1970))", symbol: "clock.badge.exclamationmark",
-                                       text: end < Date() ? "Claude Code's sign-in has ended" : "Claude Code's sign-in ends \(when)",
-                                       detail: "Run claude auth login in Terminal. Click to copy it", action: .copy("claude auth login")))
+            let command = Logins.command("claude auth login", .claude, home: home)
+            items.append(AttentionItem(id: "\(claudeSignInAlert(home)) ends \(Int(end.timeIntervalSince1970))", symbol: "clock.badge.exclamationmark",
+                                       text: "\(claudeSignInName(home)) " + (end < Date() ? "has ended" : "ends \(when)"),
+                                       detail: "Run \(command) in Terminal. Click to copy it", action: .copy(command)))
         }
         if notificationsBlocked, UserDefaults.standard.object(forKey: "notifications") as? Bool ?? true {
             items.append(AttentionItem(id: "notifications off", symbol: "bell.slash",
@@ -134,11 +138,11 @@ final class Store {
                                        detail: "Click to open Notifications, then turn on AgentSignal", action: .notificationSettings))
         }
         // A sign-in that has ended already has its own line above.
-        let signInEnded = claudeSignInEnds.map { $0 < Date() } ?? false
-        if claudeSignInExpired, !signInEnded {
-            items.append(AttentionItem(id: "claude sign-in", symbol: "person.crop.circle.badge.exclamationmark",
-                                       text: "Claude Code's sign-in has expired",
-                                       detail: "Right-click ↻ in Usage for a hard refresh, or run claude. Click to copy: claude", action: .copy("claude")))
+        for home in claudeSignInExpired.sorted() where claudeSignInEnds[home].map({ $0 > Date() }) ?? true {
+            let command = Logins.command("claude", .claude, home: home)
+            items.append(AttentionItem(id: claudeSignInAlert(home), symbol: "person.crop.circle.badge.exclamationmark",
+                                       text: "\(claudeSignInName(home)) has expired",
+                                       detail: "Right-click ↻ in Usage for a hard refresh, or run claude. Click to copy: \(command)", action: .copy(command)))
         }
         if codexNeedsNode {
             items.append(AttentionItem(id: "codex needs node", symbol: "exclamationmark.triangle",
@@ -147,10 +151,9 @@ final class Store {
                                        action: .copy("brew install node")))
         }
         for home in signInNeeded.sorted() {
-            let short = home.replacingOccurrences(of: Paths.home, with: "~")
-            let command = short == "~/.codex" ? "codex login" : "CODEX_HOME=\(short) codex login"
+            let command = Logins.command("codex login", .codex, home: home)
             items.append(AttentionItem(id: "login \(home)", symbol: "person.crop.circle.badge.exclamationmark",
-                                       text: "Codex login in \(short) has expired",
+                                       text: "Codex login in \(home.replacingOccurrences(of: Paths.home, with: "~")) has expired",
                                        detail: "Click to copy: \(command)", action: .copy(command)))
         }
         // An expired login can't run hooks anyway; its "expired" line says what to do.
@@ -165,6 +168,11 @@ final class Store {
                                            text: "New Codex login in \(home.replacingOccurrences(of: Paths.home, with: "~")) isn't connected yet",
                                            detail: "Click Install next to Codex in Settings", action: .settings))
             }
+        }
+        for home in HookInstaller.claudeHomesNotConnected where !isRemovedClaude(home) {
+            items.append(AttentionItem(id: "new claude login \(home)", symbol: "link.badge.plus",
+                                       text: "Claude login in \(home.replacingOccurrences(of: Paths.home, with: "~")) isn't connected yet",
+                                       detail: "Click Install next to Claude in Settings", action: .settings))
         }
         // Only agents the user connected. Hooks that were installed before this list existed count too.
         for agent in AgentKind.allCases {
@@ -189,6 +197,18 @@ final class Store {
             if case .longStopped = item.action { return !old.allSatisfy { hidden.contains("stopped \($0.id)") } }
             return !hidden.contains(item.id)
         }
+    }
+
+    /// The alert about one Claude login's sign-in, and how it is called there. With ~/.claude there's no need to name it.
+    private func claudeSignInAlert(_ home: String) -> String { home == Paths.claude ? "claude sign-in" : "claude sign-in \(home)" }
+    private func claudeSignInName(_ home: String) -> String {
+        "Claude Code's sign-in" + (home == Paths.claude ? "" : " in \(home.replacingOccurrences(of: Paths.home, with: "~"))")
+    }
+
+    /// An account's title, with its email when another account has the same title (two Personal ones).
+    func title(of account: Account) -> String {
+        let isShared = data.accounts.contains { $0.id != account.id && $0.title == account.title }
+        return isShared && !account.email.isEmpty ? "\(account.title) (\(account.email))" : account.title
     }
 
     func hideAttention(_ item: AttentionItem) {
@@ -253,10 +273,10 @@ final class Store {
                 if w.usedPercent >= 85 {
                     guard !wasSent("full ") else { continue }
                     sent.append("full " + key)
-                    post(title: "\(account.title): \(w.name) \(Int(w.usedPercent))% used", body: resetText, id: "limit full " + key)
+                    post(title: "\(title(of: account)): \(w.name) \(Int(w.usedPercent))% used", body: resetText, id: "limit full " + key)
                 } else if let out = w.runsOut(now: now), !wasSent("pace ") {
                     sent.append("pace " + key)
-                    post(title: "\(account.title): \(w.name) limit is going fast",
+                    post(title: "\(title(of: account)): \(w.name) limit is going fast",
                          body: "At this pace it runs out in \(timeLeft(until: out, now: now)). \(resetText)", id: "limit pace " + key)
                 }
             }
@@ -489,6 +509,15 @@ final class Store {
     func remove(_ account: Account) {
         data.accounts.removeAll { $0.id == account.id }
         data.removedAccounts = (data.removedAccounts ?? []) + [account]
+        // A second login isn't asked anything once you removed it (see claudeHomes and codexHomesInUse), so nothing follows its cloud sessions.
+        if account.agent == .claude && account.configDir != Paths.claude || isRemovedCodex(account.configDir) {
+            for i in data.sessions.indices where data.sessions[i].accountID == account.id && data.sessions[i].runsIn == .cloud {
+                changeStatus(at: i, .stopped, notify: false)
+            }
+            forgetClaudeProblems(account.configDir)
+            claudeSignInEnds[account.configDir] = nil
+            signInNeeded.remove(account.configDir)
+        }
         save()
     }
 
@@ -559,7 +588,8 @@ final class Store {
         if tick % 60 == 5 { settleOldClaudeAppCards() }
         if tick % 60 == 0 { syncClaudeProjects(); checkLimitAlerts() }
         if tick % 10 == 0 { expireSnoozes(); forgetHiddenAlerts() }
-        if tick % 60 == 0 { refreshCodexUsage(); refreshCodexSessions(); readClaudeCachedUsage(); fetchLiveClaudeUsage(); fetchLiveCodexUsage(); fetchCloudSessions(); Updater.shared.check() }
+        if signingIn != nil, tick % 2 == 0 { finishSignIn() }
+        if tick % 60 == 0 { followClaudeLogins(); refreshCodexUsage(); refreshCodexSessions(); readClaudeCachedUsage(); fetchLiveClaudeUsage(); fetchLiveCodexUsage(); fetchCloudSessions(); Updater.shared.check() }
     }
 
     /// A session whose agent process is gone is Stopped. Nothing is ever changed just because
@@ -669,6 +699,7 @@ final class Store {
     func syncClaudeProjects() {
         let spaces = ClaudeApp.projectSpaces()
         guard !spaces.isEmpty else { return }
+        let homes = claudeHomesByOrganization()
         let known = data.knownClaudeProjects.map(Set.init) ?? Set(spaces.dropLast(5).map(\.id))
         for space in spaces where !known.contains(space.id) {
             var project = projectNamed(space.name) ?? Project(name: space.name)
@@ -685,7 +716,9 @@ final class Store {
                 save()
                 continue
             }
-            var s = Session(id: space.id, agent: .claude, accountID: data.accounts.first { $0.agent == .claude }?.id,
+            let claudes = data.accounts.filter { $0.agent == .claude }
+            let account = claudes.first { $0.configDir == homes[space.organization] } ?? claudes.first
+            var s = Session(id: space.id, agent: .claude, accountID: account?.id,
                             machine: "Cloud", folder: space.name, title: space.name, runsIn: .cloud, started: Date())
             s.projectID = project.id
             s.status = .untracked
@@ -953,7 +986,8 @@ final class Store {
         mergeDuplicates()
         let found = ClaudeApp.recentSessions()
         guard !found.isEmpty else { return }
-        let account = accountFor(agent: .claude, configDir: Paths.home + "/.claude")
+        let account = accountFor(agent: .claude, configDir: Paths.claude)
+        let homes = claudeHomesByOrganization()
         var changed = false
         let idleSince = Dictionary(claudeCodeRunning().filter { $0.status == "idle" }.map { ($0.sessionId, ($0.statusUpdatedAt ?? 0) / 1000) }) { a, _ in a }
         for var f in found {
@@ -964,9 +998,12 @@ final class Store {
             // Pressing Esc leaves no note in the app's record, but Claude Code itself says it is idle.
             if f.status == .working, let idle = idleSince[f.id], idle > f.lastActivity.timeIntervalSince1970 { f.status = .finished }
             let machine = f.sshHost ?? machineName
+            // The app can be signed in to another account than ~/.claude.
+            let known = homes[f.organization].map { accountFor(agent: .claude, configDir: $0) }
             if let i = data.sessions.firstIndex(where: { $0.id == f.id }) {
                 var s = data.sessions[i]
                 let before = s
+                if let known, s.runsIn == .claudeApp, s.pickedAccount != true { s.accountID = known.id }
                 // The app's title beats the folder name and our guess, and so does a new one it gets later; our guess beats the folder name.
                 let unnamed = s.title == Store.defaultTitle(folder: s.folder, agent: .claude) || (f.cowork && s.title == "Cowork")
                 let newTitle = s.appTitle != nil && s.appTitle != f.title
@@ -996,7 +1033,7 @@ final class Store {
                 // Like opencode: don't add old, finished sessions on first sight.
                 guard f.status != .stopped, !wasRemoved(f.id), !wasRemoved(f.recordID) else { continue }
                 let fallback = f.cowork ? "Cowork" : (f.folder as NSString).lastPathComponent
-                var s = Session(id: f.id, agent: .claude, accountID: account.id, machine: machine, folder: f.folder,
+                var s = Session(id: f.id, agent: .claude, accountID: (known ?? account).id, machine: machine, folder: f.folder,
                                 title: !f.title.isEmpty ? f.title : !f.firstAsk.isEmpty ? f.firstAsk : fallback, runsIn: .claudeApp, started: f.created)
                 if f.title.isEmpty, !f.firstAsk.isEmpty { s.guessedTitle = true }
                 if !f.title.isEmpty { s.appTitle = f.title }
@@ -1076,7 +1113,7 @@ final class Store {
     /// Live Codex limits from Codex's own app server (see Online.swift). On unless turned off in Settings.
     func fetchLiveCodexUsage(now: Bool = false) {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "liveCodexUsage") as? Bool ?? true else { return }
-        for home in codexHomes {
+        for home in codexHomesInUse {
             Online.fetchCodexLimits(home: home, now: now) { [weak self] in self?.codexNeedsNode = $0 } done: { [weak self] windows, plan in
                 guard let self, !windows.isEmpty, !plan.isEmpty else { return }
                 let account = self.accountFor(agent: .codex, configDir: home, workspace: "plan:" + plan)
@@ -1090,16 +1127,18 @@ final class Store {
     /// Asks for the cloud session lists (each at most every 2 minutes). On unless turned off in Settings.
     func fetchCloudSessions(now: Bool = false) {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "cloudSessions") as? Bool ?? true else {
-            if claudeCloudPaused { claudeCloudPaused = false }
+            if !claudeCloudPaused.isEmpty { claudeCloudPaused = [] }
             return
         }
-        Online.fetchClaudeCloudSessions(now: now, paused: { claudeCloudPaused = true }) { [weak self] sessions in
-            guard let self else { return }
-            if self.claudeCloudPaused { self.claudeCloudPaused = false }
-            self.syncCloud(sessions, agent: .claude, home: Paths.home + "/.claude")
+        for home in claudeHomes {
+            Online.fetchClaudeCloudSessions(home: home, now: now, paused: { claudeCloudPaused.insert(home) }) { [weak self] sessions in
+                guard let self else { return }
+                if self.claudeCloudPaused.contains(home) { self.claudeCloudPaused.remove(home) }
+                self.syncCloud(sessions, agent: .claude, home: home)
+            }
         }
         fetchProjectThreads(now: now)
-        for home in codexHomes {
+        for home in codexHomesInUse {
             let done: @MainActor ([Online.CloudSession]?, Bool) -> Void = { [weak self] tasks, signInNeeded in
                 guard let self else { return }
                 if signInNeeded, !self.signInNeeded.contains(home) { self.signInNeeded.insert(home) }
@@ -1151,17 +1190,25 @@ final class Store {
             let command = commands[ClaudeApp.bridgeTail(id).lowercased()] ?? .distantPast
             return card.status == .stopped && command <= card.lastActivity
         }
-        Online.fetchClaudeProjectThreads(ids: ids.filter { !quiet.contains($0) }, quiet: quiet, now: now) { [weak self] deleted in
-            guard let self, let i = self.data.sessions.firstIndex(where: { $0.id == deleted && $0.status != .untracked }) else { return }
-            self.changeStatus(at: i, .stopped, notify: false)
-            self.save()
-        } done: { [weak self] thread in
-            guard let self, let folder = folders[thread.id] else { return }
-            self.syncProjectThread(thread, folder: folder)
+        // Each is asked with the login of the account the Claude app has it under.
+        let homes = claudeHomesByOrganization()
+        let homeOf = Dictionary(spaces.map { ($0.id, homes[$0.organization] ?? Paths.claude) }) { a, _ in a }
+        for home in Set(homeOf.values) {
+            let mine = ids.filter { homeOf[$0] == home }
+            Online.fetchClaudeProjectThreads(home: home, ids: mine.filter { !quiet.contains($0) }, quiet: mine.filter(quiet.contains), now: now) { [weak self] deleted in
+                guard let self, let i = self.data.sessions.firstIndex(where: { $0.id == deleted && $0.status != .untracked }) else { return }
+                self.changeStatus(at: i, .stopped, notify: false)
+                self.save()
+            } done: { [weak self] thread in
+                guard let self, let folder = folders[thread.id] else { return }
+                self.syncProjectThread(thread, folder: folder, home: home)
+            }
         }
     }
 
-    func syncProjectThread(_ c: Online.CloudSession, folder: String) {
+    func syncProjectThread(_ c: Online.CloudSession, folder: String, home: String = Paths.claude) {
+        let claudes = data.accounts.filter { $0.agent == .claude }
+        let account = claudes.first { $0.configDir == home } ?? claudes.first
         if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
             // The grey card carried this thread's id: it becomes the thread's own card, without the grey card's note.
             var s = data.sessions[i]
@@ -1173,13 +1220,14 @@ final class Store {
                 s.lastActivity = c.lastActivity
                 if s.hidden == true, s.dismissed?.was == c.status { setStatus(&s, c.status, notify: false, at: c.lastActivity) }
             }
+            if let account, home != Paths.claude, s.pickedAccount != true { s.accountID = account.id }
             if !c.title.isEmpty, s.renamed != true { s.title = c.title }
             follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
             if !c.report.isEmpty { s.lastReport = c.report }
             data.sessions[i] = s
         } else {
             guard c.status != .stopped, !wasRemoved(c.id) else { return }
-            var s = Session(id: c.id, agent: .claude, accountID: data.accounts.first { $0.agent == .claude }?.id,
+            var s = Session(id: c.id, agent: .claude, accountID: account?.id,
                             machine: "Cloud", folder: folder, title: c.title.isEmpty ? folder : c.title, runsIn: .cloud, started: c.created)
             s.projectID = (projectNamed(folder) ?? newProject(named: folder)).id
             s.lastActivity = c.lastActivity
@@ -1192,9 +1240,14 @@ final class Store {
         save()
     }
 
+    /// The ids each login's cloud list held last, by login folder.
+    private var cloudLists: [String: Set<String>] = [:]
+
     /// Adds or updates cloud sessions from a fresh list. Ones that dropped off the list are stopped.
     func syncCloud(_ list: [Online.CloudSession], agent: AgentKind, home: String) {
         let account = accountFor(agent: agent, configDir: home)
+        cloudLists[home] = Set(list.map(\.id))
+        let onAnotherList = { (id: String) in self.cloudLists.contains { $0.key != home && $0.value.contains(id) } }
         // Older ones get no new card, but one that already has a card is still followed.
         let shown = Set(data.sessions.map(\.id))
         let recent = list.filter { shown.contains($0.id) || Date().timeIntervalSince($0.lastActivity) < 24 * 3600 }
@@ -1208,6 +1261,8 @@ final class Store {
             if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
                 if !c.title.isEmpty, data.sessions[i].renamed != true { data.sessions[i].title = c.title }
                 var s = data.sessions[i]
+                // It came up under a folder that was then signed in to another account: it goes along to the login that lists it.
+                if agent == .claude, s.runsIn == .cloud, s.pickedAccount != true, !onAnotherList(s.id) { s.accountID = account.id }
                 follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
                 data.sessions[i] = s
                 if c.remoteControl { data.sessions[i].machine = "Another computer" }
@@ -1244,7 +1299,8 @@ final class Store {
             && data.sessions[i].status != .stopped && data.sessions[i].status != .untracked && !ids.contains(data.sessions[i].id)
             && !projectThreadIDs.contains(data.sessions[i].id) && data.sessions[i].lastActivity >= listedSince
             && !(data.sessions[i].status == .finished && data.sessions[i].dismissed != nil)   // you marked it finished: it stays that
-            && (self.account(data.sessions[i].accountID)?.configDir ?? home) == home {   // each Codex login has its own list
+            && (self.account(data.sessions[i].accountID)?.configDir ?? home) == home   // each login has its own list
+            && !onAnotherList(data.sessions[i].id) {
             changeStatus(at: i, .stopped)
         }
         save()
@@ -1773,10 +1829,102 @@ final class Store {
     /// before the first hook fires.
     func discoverAccounts() {
         // Codex accounts are found per workspace in its logs, by refreshCodexUsage.
-        if FileManager.default.fileExists(atPath: Paths.home + "/.claude") { _ = accountFor(agent: .claude, configDir: Paths.home + "/.claude") }
+        if FileManager.default.fileExists(atPath: Paths.claude) { _ = accountFor(agent: .claude, configDir: Paths.claude) }
+        followClaudeLogins()
         save()
         refreshCodexUsage()
         readClaudeCachedUsage()
+    }
+
+    // MARK: Several Claude logins (see Logins.swift)
+
+    /// The Claude login folders to follow, ~/.claude first: the ones found on this Mac, and ones your sessions or you
+    /// named. A second login you removed is left alone.
+    private var claudeHomes: [String] {
+        let named = data.accounts.filter { $0.agent == .claude }.map(\.configDir)
+        return Set(HookInstaller.claudeHomes + named).filter { $0 == Paths.claude || !isRemovedClaude($0) }.sorted()
+    }
+
+    private func isRemovedClaude(_ home: String) -> Bool {
+        (data.removedAccounts ?? []).contains { $0.agent == .claude && $0.configDir == home }
+    }
+
+    /// Which login folder has each Claude organization. The Claude app files its sessions by organization.
+    private func claudeHomesByOrganization() -> [String: String] {
+        let homes = claudeHomes
+        guard homes.count > 1 else { return [:] }   // everything belongs to the one login
+        return Dictionary(homes.compactMap { home in
+            LocalLogin.read(agent: .claude, configDir: home).organization.map { ($0, home) }
+        }) { first, _ in first }
+    }
+
+    /// Adds a card for each new login, and notices a folder that was signed in to another account: its
+    /// numbers were the other account's.
+    func followClaudeLogins() {
+        for home in claudeHomes where home != Paths.claude { _ = accountFor(agent: .claude, configDir: home) }
+        for i in data.accounts.indices where data.accounts[i].agent == .claude {
+            let a = data.accounts[i]
+            let login = LocalLogin.read(agent: .claude, configDir: a.configDir)
+            guard let email = login.email else { continue }   // signed out: the card stays as it was
+            let kind = login.isBusiness ? "Business" : "Personal"
+            let seen = kind + " " + email.lowercased()   // not compared with a.email: you may have typed that one
+            guard a.workspace != seen else { continue }
+            let switched = a.workspace != nil
+            data.accounts[i].workspace = seen
+            if switched || a.email.isEmpty {
+                data.accounts[i].email = email
+                if !hasOwnLabel(a) { data.accounts[i].label = kind }
+            }
+            if switched {
+                data.accounts[i].usage = []
+                data.accounts[i].usageAsOf = Date()   // what was read before this is the other account's
+                forgetClaudeProblems(a.configDir)
+                Online.askClaudeAgain(home: a.configDir)
+            }
+        }
+        save()
+    }
+
+    private func forgetClaudeProblems(_ home: String) {
+        claudeSignInExpired.remove(home)
+        claudeUsagePaused.remove(home)
+        claudeCloudPaused.remove(home)
+    }
+
+    /// A login you are adding: you finish it in Terminal and the browser (see LoginsView).
+    struct NewLogin: Equatable {
+        var agent: AgentKind
+        var home, label: String
+        var before: Logins.Login?   // who the folder was signed in to, when you sign in again
+    }
+    var signingIn: NewLogin?
+
+    /// Remembers which login to wait for. Actions.signIn opens the terminal.
+    func startSignIn(_ agent: AgentKind, label: String, home: String? = nil) {
+        let home = home ?? Logins.newFolder(for: agent, label: label)
+        signingIn = NewLogin(agent: agent, home: home, label: label, before: Logins.read(agent, home: home))
+    }
+
+    /// Once the login is there: connects it like the agent's other logins, and adds its card.
+    func finishSignIn() {
+        guard let new = signingIn, let login = Logins.read(new.agent, home: new.home), login != new.before else { return }
+        signingIn = nil
+        if HookInstaller.isInstalled(new.agent) { try? HookInstaller.install(new.agent) }
+        data.removedAccounts?.removeAll {   // a Codex account may have been in another folder when you removed it
+            new.agent == .codex ? isCodexAccount($0, business: login.isBusiness, email: login.email, configDir: new.home)
+                : $0.agent == new.agent && $0.configDir == new.home
+        }
+        let id = accountFor(agent: new.agent, configDir: new.home).id
+        followClaudeLogins()
+        // A Pro or Max plan you use for work: only you know. (Not when it's an account you already had.)
+        if new.agent == .claude, new.label == "Business", !login.isBusiness, let i = data.accounts.firstIndex(where: { $0.id == id }),
+           !Logins.all().contains(where: { $0.home != new.home && $0.isSameAccount(as: login) }) {
+            data.accounts[i].label = new.label
+            data.accounts[i].renamed = true
+        }
+        save()
+        refreshUsageNow(new.agent)
+        fetchCloudSessions(now: true)
     }
 
     // MARK: Usage limits (local files only, no network)
@@ -1854,20 +2002,32 @@ final class Store {
             .filter { FileManager.default.fileExists(atPath: $0 + "/auth.json") }
     }
 
+    /// The Codex logins that are asked for limits and cloud sessions: a second one you removed isn't anymore.
+    private var codexHomesInUse: [String] { codexHomes.filter { !isRemovedCodex($0) } }
+
+    /// Whether this is a second Codex folder, signed in to an account you removed.
+    private func isRemovedCodex(_ home: String) -> Bool {
+        guard home.hasPrefix(Paths.home + "/.codex-") else { return false }
+        let login = LocalLogin.read(agent: .codex, configDir: home)
+        guard let email = login.email else { return false }
+        let isThisLogin = { self.isCodexAccount($0, business: login.isBusiness, email: email, configDir: home) }
+        return (data.removedAccounts ?? []).contains(where: isThisLogin) && !data.accounts.contains(where: isThisLogin)
+    }
+
     /// The workspace a Codex chat last ran in, from the latest limits in its log.
     private func codexWorkspace(transcript: String?) -> String? {
         transcript.flatMap { cachedCodexLimits(rollout: URL(fileURLWithPath: $0))?.workspace }
     }
 
-    /// Claude Code keeps a copy of your limits in ~/.claude.json (cachedUsageUtilization) when it
+    /// Claude Code keeps a copy of each login's limits in its .claude.json (cachedUsageUtilization) when it
     /// checks them. This reads that copy, a local file, and shows how old it is. It is only used
     /// when it is newer than what the status line reported.
     func readClaudeCachedUsage() {
-        guard let raw = try? Data(contentsOf: URL(fileURLWithPath: Paths.home + "/.claude.json")),
-              let parsed = Store.parseClaudeCachedUsage(raw),
-              let i = data.accounts.firstIndex(where: { $0.agent == .claude && $0.configDir == Paths.home + "/.claude" }),
-              parsed.asOf > (data.accounts[i].usageAsOf ?? .distantPast) else { return }
-        setUsage(parsed.windows, for: data.accounts[i].id, asOf: parsed.asOf, evenIfEmpty: true)
+        for account in data.accounts where account.agent == .claude {
+            guard let raw = FileManager.default.contents(atPath: LocalLogin.claudeFile(account.configDir)),
+                  let parsed = Store.parseClaudeCachedUsage(raw), parsed.asOf > (account.usageAsOf ?? .distantPast) else { continue }
+            setUsage(parsed.windows, for: account.id, asOf: parsed.asOf, evenIfEmpty: true)
+        }
     }
 
     nonisolated static func parseClaudeCachedUsage(_ raw: Data, now: Date = Date()) -> (windows: [UsageWindow], asOf: Date)? {
@@ -1955,13 +2115,13 @@ final class Store {
         hardRefreshProblems = [:]
         if agents.contains(.claude) {
             refreshing.insert(.claude)
-            Online.renewClaudeLogin { [weak self] problem in
-                self?.refreshAfterRenewal(.claude, problems: [Paths.home + "/.claude": problem])
+            for home in claudeHomes {
+                Online.renewClaudeLogin(home: home) { [weak self] problem in self?.refreshAfterRenewal(.claude, problems: [home: problem]) }
             }
         }
         if agents.contains(.codex) {
             refreshing.insert(.codex)
-            let homes = codexHomes
+            let homes = codexHomesInUse
             Task {
                 var problems: [String: String?] = [:]
                 for home in homes {
@@ -1985,21 +2145,23 @@ final class Store {
     func fetchLiveClaudeUsage(now: Bool = false) {
         guard UserDefaults.standard.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true else {
             // Turned off: nothing waits for the sign-in anymore. (Only written when it changes, because a write redraws the views.)
-            if claudeSignInExpired { claudeSignInExpired = false }
-            if claudeUsagePaused { claudeUsagePaused = false }
+            if !claudeSignInExpired.isEmpty { claudeSignInExpired = [] }
+            if !claudeUsagePaused.isEmpty { claudeUsagePaused = [] }
             return
         }
-        guard Store.setupDone,
-              let account = data.accounts.first(where: { $0.agent == .claude && $0.configDir == Paths.home + "/.claude" }) else { return }
-        Online.fetchClaudeUsage(now: now, paused: { claudeUsagePaused = true }, refused: { [weak self] in
-            self?.claudeUsagePaused = false
-            self?.claudeSignInExpired = true
-        }) { [weak self] windows in
-            guard let self else { return }
-            if self.claudeUsagePaused { self.claudeUsagePaused = false }
-            if self.claudeSignInExpired { self.claudeSignInExpired = false }   // a write redraws the views, even with the same value
-            self.forgetHidden("claude sign-in")
-            self.setUsage(windows, for: account.id, evenIfEmpty: true)
+        guard Store.setupDone else { return }
+        for account in data.accounts where account.agent == .claude {
+            let home = account.configDir
+            Online.fetchClaudeUsage(home: home, now: now, paused: { claudeUsagePaused.insert(home) }, refused: { [weak self] in
+                self?.claudeUsagePaused.remove(home)
+                self?.claudeSignInExpired.insert(home)
+            }) { [weak self] windows in
+                guard let self else { return }
+                if self.claudeUsagePaused.contains(home) { self.claudeUsagePaused.remove(home) }   // a write redraws the views, even with the same value
+                if self.claudeSignInExpired.contains(home) { self.claudeSignInExpired.remove(home) }
+                self.forgetHidden(self.claudeSignInAlert(home))
+                self.setUsage(windows, for: account.id, evenIfEmpty: true)
+            }
         }
     }
 
@@ -2172,9 +2334,9 @@ final class Store {
 
     /// How early to warn: two days before.
     static let signInWarning: TimeInterval = 2 * 86400
-    /// When Claude Code's sign-in ends (see Online.claudeSignInEnds). Codex has no such date
+    /// When each Claude login's sign-in ends (see Online.claudeSignInEnds), by login folder. Codex has no such date
     /// (its expired logins show in Attention when they happen), and Antigravity's sign-in is never read.
-    var claudeSignInEnds: Date?
+    var claudeSignInEnds: [String: Date] = [:]
 
     /// Looks at the end date at launch and every hour. Inside the last two days it shows in
     /// Attention, and pops up once for that date.
@@ -2182,15 +2344,18 @@ final class Store {
         let defaults = UserDefaults.standard
         guard Store.setupDone, defaults.object(forKey: "liveClaudeUsageOptIn") as? Bool ?? true
                 || defaults.object(forKey: "cloudSessions") as? Bool ?? true else { return }   // what uses the sign-in
-        claudeSignInEnds = Online.claudeSignInEnds()
-        guard let end = claudeSignInEnds, end.timeIntervalSinceNow < Store.signInWarning else { return }
-        let key = "signInWarned"
-        let stamp = Int(end.timeIntervalSince1970)
-        guard UserDefaults.standard.integer(forKey: key) != stamp else { return }   // once per end date
-        UserDefaults.standard.set(stamp, forKey: key)
-        post(title: "Claude Code's sign-in ends soon",
-             body: "It ends \(end.formatted(.dateTime.weekday().month().day().hour().minute())). Run claude auth login before then.",
-             id: "claude-sign-in")
+        claudeSignInEnds = [:]
+        for home in claudeHomes {
+            guard let end = Online.claudeSignInEnds(home: home) else { continue }
+            claudeSignInEnds[home] = end
+            let key = home == Paths.claude ? "signInWarned" : "signInWarned \(home)"
+            let stamp = Int(end.timeIntervalSince1970)
+            guard end.timeIntervalSinceNow < Store.signInWarning, defaults.integer(forKey: key) != stamp else { continue }   // once per end date
+            defaults.set(stamp, forKey: key)
+            post(title: "\(claudeSignInName(home)) ends soon",
+                 body: "It ends \(end.formatted(.dateTime.weekday().month().day().hour().minute())). Run \(Logins.command("claude auth login", .claude, home: home)) before then.",
+                 id: claudeSignInAlert(home).replacingOccurrences(of: " ", with: "-"))
+        }
     }
 
     /// macOS turned AgentSignal's pop-ups off (you said no, or it never asked). Shown in Attention.
@@ -2309,37 +2474,6 @@ final class Store {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? encoder.encode(data).write(to: Paths.data, options: .atomic)
-    }
-}
-
-/// Reads which login an agent uses, from local files only. Antigravity is never touched:
-/// its email is typed in by you, to avoid going anywhere near its credentials.
-enum LocalLogin {
-    static func read(agent: AgentKind, configDir: String) -> (email: String?, isBusiness: Bool) {
-        switch agent {
-        case .claude:
-            // ~/.claude.json for the default folder, otherwise <CLAUDE_CONFIG_DIR>/.claude.json
-            let file = configDir == Paths.home + "/.claude" ? Paths.home + "/.claude.json" : configDir + "/.claude.json"
-            guard let raw = try? Data(contentsOf: URL(fileURLWithPath: file)),
-                  let json = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return (nil, false) }
-            let org = json["oauthAccount"]?["organizationType"]?.string ?? ""
-            return (json["oauthAccount"]?["emailAddress"]?.string, org.contains("team") || org.contains("enterprise"))
-        case .codex:
-            // The id_token in auth.json is a JWT; its middle part holds the email and plan.
-            guard let raw = try? Data(contentsOf: URL(fileURLWithPath: configDir + "/auth.json")),
-                  let json = try? JSONDecoder().decode(JSONValue.self, from: raw),
-                  let token = json["tokens"]?["id_token"]?.string else { return (nil, false) }
-            let parts = token.split(separator: ".")
-            guard parts.count > 1 else { return (nil, false) }
-            var base64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-            while base64.count % 4 != 0 { base64 += "=" }
-            guard let payload = Data(base64Encoded: base64),
-                  let claims = try? JSONDecoder().decode(JSONValue.self, from: payload) else { return (nil, false) }
-            let plan = claims["https://api.openai.com/auth"]?["chatgpt_plan_type"]?.string ?? ""
-            return (claims["email"]?.string, ["team", "business", "enterprise", "edu"].contains { plan.contains($0) })
-        case .agy, .opencode:
-            return (nil, false)
-        }
     }
 }
 

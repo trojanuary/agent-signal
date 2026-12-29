@@ -105,7 +105,7 @@ A few things that may surprise you:
 - **What you hide or remove stays away.** A session you hid comes back when you send it a new
   request or when it needs you. One you removed comes back only when you send it a new request.
   The rest of the turn it was in, closing it, and Claude's "still idle" reminder don't count.
-  An account you removed stays away until you add it again with **Add Account**.
+  An account you removed stays away until you add it again with **Add Account**, or **Add an account** in Settings.
 - **Remote Control on a session running on this Mac** doesn't add a second card. Claude Code notes
   which cloud copy belongs to it (in `~/.claude/sessions`), and AgentSignal shows only the local card.
 

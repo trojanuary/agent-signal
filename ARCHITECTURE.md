@@ -104,6 +104,7 @@ to one agent or one feature usually touches one or two files.
 | `Models.swift` | The data model: `AgentKind`, `SessionStatus`, `Session`, `Project`, `Account`, `HookEvent`, `AppData` |
 | `Store.swift` | The heart of the app. Reads events, applies status rules, groups sessions into projects, discovers accounts, tracks usage, builds the Attention list, sends notifications and saves |
 | `HookCLI.swift` | The hook and status line helper, plus `Paths` (where every file lives) |
+| `Logins.swift` | Finds each Claude and Codex login folder, and which account it is signed in to |
 | `HookInstaller.swift` | Adds and removes AgentSignal's hooks, the opencode plugin and the status lines, with backups |
 | `Actions.swift` | Open, Stop, Resume and New session: brings the right terminal tab or app to the front |
 | `Online.swift` | **Every network request** the app makes |

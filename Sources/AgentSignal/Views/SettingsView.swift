@@ -27,7 +27,7 @@ struct SettingsView: View {
                 if HookInstaller.runsFromTemporaryPlace {
                     Text(HookInstaller.moveAppFirst).font(.callout).foregroundStyle(Theme.amber)
                 }
-                hookRow(.claude, detail: "Adds hooks to ~/.claude/settings.json")
+                hookRow(.claude, detail: "Adds hooks to \(HookInstaller.claudeHomes.map { tildePath($0) + "/settings.json" }.joined(separator: " and "))")
                 hookRow(.codex, detail: "Adds hooks.json to \(HookInstaller.codexHomes.isEmpty ? "~/.codex" : HookInstaller.codexHomes.map(tildePath).joined(separator: ", ")). Then trust them (below, or in Codex: Settings → Hooks → Trust all), and start a new chat.")
                 hookRow(.opencode, detail: "Adds a small plugin file to ~/.config/opencode/plugins/agentsignal.js (opencode's official plugin folder). It gives exact Working, Needs you and Finished states. Restart opencode after installing.")
                 hookRow(.agy, detail: "Adds Antigravity's official local hooks to ~/.gemini/config/hooks.json, and a status line command to ~/.gemini/antigravity-cli/settings.json so the agy CLI hands over its quota. AgentSignal never contacts Google and never reads Antigravity's login.")
@@ -46,11 +46,13 @@ struct SettingsView: View {
             }
             .id(refresh)
 
+            Section(header: Text("Accounts").capsLabel()) { LoginsView() }
+
             Section(header: Text("Claude usage").capsLabel()) {
                 Toggle(isOn: $liveClaudeUsage) {
                     VStack(alignment: .leading) {
                         Text("Live Claude usage")
-                        Text("Every 10 minutes (or when you click ↻), asks Anthropic for your current limits with your Claude Code login, the same read-only request Claude Code's /usage makes. Anthropic's policy says a Pro/Max login shouldn't be used by other tools, so there is a small risk to your account. Without it, AgentSignal shows the limits Claude Code last saved on your Mac. Only this and the checks below go online. macOS may ask once to let it read the \"Claude Code-credentials\" keychain item.")
+                        Text("Every 10 minutes (or when you click ↻), asks Anthropic for your current limits with your Claude Code login, the same read-only request Claude Code's /usage makes. Anthropic's policy says a Pro/Max login shouldn't be used by other tools, so there is a small risk to your account. Without it, AgentSignal shows the limits Claude Code last saved on your Mac. Only this and the checks below go online. macOS may ask once to let it read each login's \"Claude Code-credentials\" keychain item.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -176,8 +178,9 @@ struct SettingsView: View {
     }
 
     private func hookRow(_ agent: AgentKind, detail: String) -> some View {
-        // A Codex login that appeared later needs Install once more.
-        let installed = HookInstaller.isInstalled(agent) && (agent != .codex || HookInstaller.codexHomesNotConnected.isEmpty)
+        // A login that appeared later needs Install once more.
+        let missing = agent == .codex ? HookInstaller.codexHomesNotConnected : agent == .claude ? HookInstaller.claudeHomesNotConnected : []
+        let installed = HookInstaller.isInstalled(agent) && missing.isEmpty
         let untrusted = agent == .codex && installed && !HookInstaller.codexHomesAwaitingApproval.isEmpty
         return HStack(alignment: .top, spacing: 10) {
             AgentIcon(agent: agent, size: 22)
