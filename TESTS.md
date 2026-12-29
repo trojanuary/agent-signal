@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**665 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-28.
+**671 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
 
 ## What each test checks
 
@@ -283,12 +283,12 @@ above each test tells its story.
 | `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 0 |
 | `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
-| `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, signing in, switching, signing out and removing | 25 | 0 |
+| `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, all four at once, signing in, switching, signing out and removing | 31 | 0 |
 | `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 2 |
 
 ## Known issues
 
-10 of the 452 scenarios show something that is wrong today. Each has a line such as
+10 of the 458 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
 

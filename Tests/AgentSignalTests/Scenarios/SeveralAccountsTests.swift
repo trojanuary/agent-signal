@@ -138,6 +138,73 @@ final class SeveralAccountsTests: ReplayTestCase {
         }
     }
 
+    // MARK: Claude and Codex, both with Business and Personal
+
+    /// Four logins with two emails. Every card has its own numbers, every cloud and terminal session its own account,
+    /// also after restarts, and no login is sent to the other company.
+    func test_claudeAndCodexBusinessAndPersonalAtOnce() {
+        fourLogins()
+        for _ in 1...3 {
+            aMinuteLater(); tick(); online(); codexOnline()
+            XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 30", "Personal me@example.com 55"] }, "\(codexes)")
+            XCTAssertEqual(used, ["Business 70", "Personal 20"])
+            restart()
+        }
+        claude("UserPromptSubmit", "s1", ask: "Claude mine")
+        hook(.claude, "UserPromptSubmit", "s2", folder: "/work/app", ask: "Claude theirs", configDir: work)
+        codex("UserPromptSubmit", "x1", ask: "Codex mine")
+        codex("UserPromptSubmit", "x2", ask: "Codex theirs", home: ".codex-business"); tick(); restart(); tick()
+        for id in ["Claude side project", "Codex side project", "s1", "x1"] { XCTAssertEqual(account(of: id), "Personal", id) }
+        for id in ["Claude work task", "Codex work task", "s2", "x2"] { XCTAssertEqual(account(of: id), "Business", id) }
+        XCTAssertEqual(Set(["s1", "s2", "x1", "x2"].map(project)).count, 1, "one folder is one project, whoever works in it")
+        XCTAssertEqual(store.data.accounts.count, 4)
+        for request in FakeServer.requests {
+            let isCodex = request.url!.host()!.contains("chatgpt.com"), token = request.value(forHTTPHeaderField: "Authorization") ?? ""
+            XCTAssertEqual(token.hasPrefix("Bearer c"), isCodex, "\(request.url!)")
+        }
+    }
+
+    /// You sign out of Codex Business (`codex logout`), then in again. The other three go on, and its card keeps its numbers.
+    func test_signingOutOfOneOfFour() {
+        fourLogins()
+        tick(); online(); codexOnline()
+        XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 30", "Personal me@example.com 55"] }, "\(codexes)")
+        try! FileManager.default.removeItem(atPath: Paths.home + "/.codex-business/auth.json")
+        FakeServer.requests = []
+        TestEnv.write("60 pro", to: Paths.home + "/.codex/limits")
+        aMinuteLater(); tick(); online(); codexOnline(); restart(); tick()
+        XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 30", "Personal me@example.com 60"] }, "\(codexes)")
+        XCTAssertFalse(tokens.contains { $0.hasPrefix("cb") })
+        XCTAssertEqual(used, ["Business 70", "Personal 20"])
+        XCTAssertEqual(Logins.all().count, 3)
+
+        codexSignIn(".codex-business", "me@company.com", plan: "business", token: "cb", weekly: 31)
+        aMinuteLater(); tick(); codexOnline()
+        XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 31", "Personal me@example.com 60"] }, "\(codexes)")
+        XCTAssertEqual(store.data.accounts.count, 4)
+    }
+
+    /// You remove Codex Business: its login isn't used anymore and its cloud card doesn't say "working" forever.
+    /// The other three don't notice. Adding it again brings it back.
+    func test_removingOneOfFour() {
+        fourLogins()
+        tick(); online(); codexOnline()
+        XCTAssertTrue(waitFor { self.card("Codex work task") != nil && self.codexes.first == "Business me@company.com 30" })
+        store.remove(store.data.accounts.first { $0.agent == .codex && $0.label == "Business" }!)
+        XCTAssertEqual(card("Codex work task")?.status, .stopped)
+        FakeServer.requests = []
+        aMinuteLater(); restart(); tick(); online(); codexOnline()
+        XCTAssertFalse(tokens.contains { $0.hasPrefix("cb") }, "a removed login isn't sent")
+        XCTAssertEqual(codexes, ["Personal me@example.com 55"])
+        XCTAssertEqual(card("Codex side project")?.status, .working)
+        XCTAssertEqual(used, ["Business 70", "Personal 20"])
+
+        store.signingIn = .init(agent: .codex, home: Paths.home + "/.codex-business", label: "Business", before: nil)
+        store.finishSignIn()
+        aMinuteLater(); codexOnline()
+        XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 30", "Personal me@example.com 55"] }, "\(codexes)")
+    }
+
     // MARK: One login has a problem, the other goes on
 
     /// Business hasn't run since yesterday, so its token is old. Only its card says so, and a hard refresh renews it there.
@@ -415,6 +482,65 @@ final class SeveralAccountsTests: ReplayTestCase {
         XCTAssertEqual(cards.sorted(), ["Business 20 ~/.codex", "Personal 55 ~/.codex-personal"])
     }
 
+    /// After weeks with one Codex account you add one with another email from Settings. The first one keeps its name,
+    /// its numbers and its chats, and each login is asked for its own limits.
+    func test_addingCodexWithAnotherEmailMuchLater() throws {
+        codexProgram()
+        codexSignIn(".codex", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        try HookInstaller.install(.codex)
+        codex("UserPromptSubmit", "x1", ask: "Mine", more: ["transcript_path": codexLog("x1", plan: "pro", used: 50, readMinutesAgo: 60)]); tick()
+        var mine = store.data.accounts[0]; mine.label = "Side projects"; store.update(mine)
+        for _ in 1...3 { restart(); letTimePass(hours: 24 * 7); tick() }
+
+        store.startSignIn(.codex, label: "Business")
+        XCTAssertEqual(store.signingIn?.home, Paths.home + "/.codex-business")
+        codexSignIn(".codex-business", "me@company.com", plan: "business", token: "cb", weekly: 30)
+        store.finishSignIn()
+        XCTAssertNil(store.signingIn)
+        codexOnline()
+        XCTAssertTrue(waitFor { self.codexes == ["Business me@company.com 30", "Side projects me@example.com 55"] }, "\(codexes)")
+        codex("UserPromptSubmit", "x2", ask: "Theirs", home: ".codex-business"); tick(); restart(); tick()
+        XCTAssertEqual(account(of: "x1"), "Side projects")
+        XCTAssertEqual(account(of: "x2"), "Business")
+        XCTAssertEqual(codexes, ["Business me@company.com 30", "Side projects me@example.com 55"])
+    }
+
+    /// The browser signed the new Codex folder in to the workspace you already had: the setup window says so and there is
+    /// still one card. You sign in again and pick the other workspace, with the same email.
+    func test_theBrowserPickedTheWrongCodexWorkspace() {
+        codexSignIn(".codex", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        codexLog("a", plan: "pro", used: 55); tick()
+        store.startSignIn(.codex, label: "Business")
+        let home = store.signingIn!.home
+        codexSignIn(".codex-business", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        store.finishSignIn(); tick()
+        XCTAssertEqual(codexes, ["Personal me@example.com 55"])
+        let logins = Logins.all()
+        XCTAssertTrue(logins.count == 2 && logins[0].isSameAccount(as: logins[1]))
+
+        store.startSignIn(.codex, label: "Business", home: home)
+        store.finishSignIn()
+        XCTAssertNotNil(store.signingIn, "the old login there doesn't count as the new one")
+        codexSignIn(".codex-business", "me@example.com", plan: "business", token: "cb", weekly: 30)
+        store.finishSignIn(); tick()
+        XCTAssertNil(store.signingIn)
+        XCTAssertEqual(codexes, ["Business me@example.com -", "Personal me@example.com 55"])
+    }
+
+    /// You removed Personal while it was in ~/.codex, which is Business now. Adding it in a folder of its own brings it back.
+    func test_addingARemovedCodexAccountInAnotherFolder() {
+        codexSignIn(".codex", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        codexLog("a", plan: "pro", used: 55, readMinutesAgo: 60); tick()
+        codexSignIn(".codex", "me@example.com", plan: "business", token: "cb", weekly: 30)
+        codexLog("b", plan: "business", used: 30); tick()
+        store.remove(store.data.accounts.first { $0.label == "Personal" }!); restart(); tick()
+        XCTAssertEqual(codexes, ["Business me@example.com 30"])
+        store.startSignIn(.codex, label: "Personal")
+        codexSignIn(".codex-personal", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        store.finishSignIn(); tick(); restart(); tick()
+        XCTAssertEqual(codexes, ["Business me@example.com 30", "Personal me@example.com 55"])
+    }
+
     /// A login you made yourself in Terminal, after Claude was connected: Attention says its sessions aren't seen yet.
     func test_aLoginMadeInTerminalIsNoticed() throws {
         signIn(Paths.claude, "me@example.com", token: "p")
@@ -495,6 +621,10 @@ final class SeveralAccountsTests: ReplayTestCase {
             case "/v1/code/sessions":
                 let list = (self.cloudOf[token] ?? []).map { #"{"id":"\#($0)","title":"\#($0)","worker_status":"running","last_event_at":"\#(self.isoTime(in: 0))"}"# }
                 return (200, #"{"data":[\#(list.joined(separator: ","))]}"#)
+            case "/v1/threads":   // Codex
+                let list = (self.cloudOf[String(token.prefix { $0 != "." })] ?? [])
+                    .map { #"{"id":"\#($0)","name":"\#($0)","status":{"type":"active"},"updatedAt":\#(Int(Date().timeIntervalSince1970))}"# }
+                return (200, #"{"data":[\#(list.joined(separator: ","))]}"#)
             default: return nil
             }
         }
@@ -506,6 +636,47 @@ final class SeveralAccountsTests: ReplayTestCase {
         store.fetchCloudSessions()
         pause(0.4)
     }
+
+    /// Claude and Codex, each with a Personal and a Business login, a weekly limit and a cloud session of its own.
+    private func fourLogins() {
+        UserDefaults.standard.set(true, forKey: "codexCloudSessions")
+        codexProgram()
+        signIn(Paths.claude, "me@example.com", token: "p")
+        signIn(work, "me@company.com", business: true, token: "b")
+        codexSignIn(".codex", "me@example.com", plan: "pro", token: "cp", weekly: 55)
+        codexSignIn(".codex-business", "me@company.com", plan: "business", token: "cb", weekly: 30)
+        weekly = ["p": 20, "b": 70]
+        cloudOf = ["p": ["Claude side project"], "b": ["Claude work task"], "cp": ["Codex side project"], "cb": ["Codex work task"]]
+        store.discoverAccounts()
+    }
+
+    /// Signs a Codex login folder in. `weekly` is what its app server says is used.
+    private func codexSignIn(_ home: String, _ email: String, plan: String, token: String, weekly: Int) {
+        let who = Data(#"{"email":"\#(email)","https://api.openai.com/auth":{"chatgpt_plan_type":"\#(plan)"}}"#.utf8).base64EncodedString()
+        let expires = Data(#"{"exp":\#(Int(Date().timeIntervalSince1970 + 3600))}"#.utf8).base64EncodedString()
+        TestEnv.write(#"{"tokens":{"id_token":"x.\#(who).y","access_token":"\#(token).\#(expires).y","account_id":"acc-\#(token)"}}"#,
+                      to: Paths.home + "/\(home)/auth.json")
+        TestEnv.write("\(weekly) \(plan)", to: Paths.home + "/\(home)/limits")
+    }
+
+    /// A `codex app-server` that answers with the limits of the folder it was started for.
+    private func codexProgram() {
+        let path = Paths.home + "/.local/bin/codex"
+        TestEnv.write("""
+            #!/bin/bash
+            [ "$1" = app-server ] || exit 1
+            read -r used plan < <(cat "$CODEX_HOME/limits"; echo)
+            while read -r line; do
+              case "$line" in *'"id":1'*)
+                echo '{"id":1,"result":{"rateLimits":{"planType":"'$plan'","primary":{"usedPercent":'$used',"windowDurationMins":10080,"resetsAt":'$(($(date +%s) + 86400))'}}}}'
+                exit 0 ;;
+              esac
+            done
+            """, to: path)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+    }
+
+    private func codexOnline() { store.fetchLiveCodexUsage(); pause(0.6) }
 
     private func claudeProgram(renewsIn home: String) {
         let path = Paths.home + "/.local/bin/claude"
@@ -534,6 +705,12 @@ final class SeveralAccountsTests: ReplayTestCase {
     private var used: [String] {
         store.data.accounts.filter { $0.agent == .claude }
             .map { a in a.label + " " + (a.currentUsage.first { $0.name == "Weekly" }.map { String(Int($0.usedPercent)) } ?? "-") }.sorted()
+    }
+    /// The Codex cards: name, email and weekly limit used.
+    private var codexes: [String] {
+        store.data.accounts.filter { $0.agent == .codex }.map { a in
+            "\(a.label) \(a.email) " + (a.currentUsage.first { $0.name == "Weekly" }.map { String(Int($0.usedPercent)) } ?? "-")
+        }.sorted()
     }
     private func account(of id: String) -> String? { store.account(card(id)?.accountID)?.label }
     private var tokens: [String] { FakeServer.requests.map { String($0.value(forHTTPHeaderField: "Authorization")?.dropFirst("Bearer ".count) ?? "") } }

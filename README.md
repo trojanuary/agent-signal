@@ -213,7 +213,7 @@ signing in to agy (Antigravity's CLI), lets you add a second Claude or Codex acc
 account risk of each spelled out. Click **Start** when you're done. You can open it again from
 **Settings → Data → Show setup again**, and everything in it is also in Settings.
 
-<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to AgentSignal, 1 agent ready. Claude is ready, Codex waits for your approval of its hooks, Antigravity has a Connect button, and opencode is not on this Mac. Below, Accounts: Claude Personal, Claude Business with the command that starts it, Codex Business, and an Add an account button"></p>
+<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to AgentSignal, 2 agents ready. Claude and Codex are ready, Antigravity has a Connect button, and opencode is not on this Mac. Below, Accounts: Claude Personal, Claude Business with the command that starts it, Codex Business, and an Add an account button"></p>
 
 ## Set it up (5 minutes)
 

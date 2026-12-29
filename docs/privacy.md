@@ -28,6 +28,7 @@ from the first request:
   logged, refreshed or sent anywhere else. Every other Claude login has an item of its own,
   "Claude Code-credentials-" and eight characters (or `.credentials.json` in its folder), so macOS may ask once for each.
 - **With several accounts**, the Claude and Codex checks above run once for each login, each with that login only.
+  A second login whose account you removed in AgentSignal isn't read for them anymore.
 - **Adding an account** runs `claude auth login` or `codex login` in Terminal. You sign in there and in your browser;
   AgentSignal doesn't see your password or the code. It only notices that the folder is signed in.
 - **A hard refresh has the agent renew its own login.** Only when you pick

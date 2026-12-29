@@ -255,6 +255,18 @@ Personal at the same time, each account needs a folder of its own, also when bot
 3. The login shows up under **Accounts** by itself. It gets its own usage card, its cloud sessions show under it,
    and AgentSignal's hooks are added to its folder if you connected that agent. For Codex, click **Trust hooks** once more.
 
+In the setup window, from picking an account to the finished login:
+
+<p align="center"><img src="images/setup-add-account.png" width="560" alt="Three steps in the setup window's Accounts section: the Add an account menu with Claude and Codex, Business and Personal; Claude Business waiting for you to finish signing in, with Open again and Cancel; and Claude Business in the list with the command that starts it and a Copy button"></p>
+
+Later, the same in **Settings**:
+
+<p align="center"><img src="images/settings-add-account.png" width="100%" alt="Three steps in Settings under Accounts: Codex Personal picked in the Add an account menu, waiting for you to finish signing in, and in the list with its start command"></p>
+
+Each account then has its own card:
+
+<p align="center"><img src="images/several-accounts.png" width="760" alt="The main window with a usage card each for Claude Personal, Claude Business, Codex Business, Codex Personal and Antigravity"></p>
+
 To work with that account in a terminal, start the agent with the command shown under the login (**Copy** copies it),
 for example `CLAUDE_CONFIG_DIR=~/.claude-business claude`. To type less, add an alias to `~/.zshrc`:
 

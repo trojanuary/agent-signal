@@ -509,13 +509,14 @@ final class Store {
     func remove(_ account: Account) {
         data.accounts.removeAll { $0.id == account.id }
         data.removedAccounts = (data.removedAccounts ?? []) + [account]
-        // A second Claude login isn't asked anything once you removed it (see claudeHomes), so nothing follows its cloud sessions.
-        if account.agent == .claude, account.configDir != Paths.claude {
+        // A second login isn't asked anything once you removed it (see claudeHomes and codexHomesInUse), so nothing follows its cloud sessions.
+        if account.agent == .claude && account.configDir != Paths.claude || isRemovedCodex(account.configDir) {
             for i in data.sessions.indices where data.sessions[i].accountID == account.id && data.sessions[i].runsIn == .cloud {
                 changeStatus(at: i, .stopped, notify: false)
             }
             forgetClaudeProblems(account.configDir)
             claudeSignInEnds[account.configDir] = nil
+            signInNeeded.remove(account.configDir)
         }
         save()
     }
@@ -1112,7 +1113,7 @@ final class Store {
     /// Live Codex limits from Codex's own app server (see Online.swift). On unless turned off in Settings.
     func fetchLiveCodexUsage(now: Bool = false) {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "liveCodexUsage") as? Bool ?? true else { return }
-        for home in codexHomes {
+        for home in codexHomesInUse {
             Online.fetchCodexLimits(home: home, now: now) { [weak self] in self?.codexNeedsNode = $0 } done: { [weak self] windows, plan in
                 guard let self, !windows.isEmpty, !plan.isEmpty else { return }
                 let account = self.accountFor(agent: .codex, configDir: home, workspace: "plan:" + plan)
@@ -1137,7 +1138,7 @@ final class Store {
             }
         }
         fetchProjectThreads(now: now)
-        for home in codexHomes {
+        for home in codexHomesInUse {
             let done: @MainActor ([Online.CloudSession]?, Bool) -> Void = { [weak self] tasks, signInNeeded in
                 guard let self else { return }
                 if signInNeeded, !self.signInNeeded.contains(home) { self.signInNeeded.insert(home) }
@@ -1909,7 +1910,10 @@ final class Store {
         guard let new = signingIn, let login = Logins.read(new.agent, home: new.home), login != new.before else { return }
         signingIn = nil
         if HookInstaller.isInstalled(new.agent) { try? HookInstaller.install(new.agent) }
-        data.removedAccounts?.removeAll { $0.agent == new.agent && $0.configDir == new.home }
+        data.removedAccounts?.removeAll {   // a Codex account may have been in another folder when you removed it
+            new.agent == .codex ? isCodexAccount($0, business: login.isBusiness, email: login.email, configDir: new.home)
+                : $0.agent == new.agent && $0.configDir == new.home
+        }
         let id = accountFor(agent: new.agent, configDir: new.home).id
         followClaudeLogins()
         // A Pro or Max plan you use for work: only you know. (Not when it's an account you already had.)
@@ -1996,6 +2000,18 @@ final class Store {
         return items.filter { $0 == ".codex" || $0.hasPrefix(".codex-") }
             .map { Paths.home + "/" + $0 }
             .filter { FileManager.default.fileExists(atPath: $0 + "/auth.json") }
+    }
+
+    /// The Codex logins that are asked for limits and cloud sessions: a second one you removed isn't anymore.
+    private var codexHomesInUse: [String] { codexHomes.filter { !isRemovedCodex($0) } }
+
+    /// Whether this is a second Codex folder, signed in to an account you removed.
+    private func isRemovedCodex(_ home: String) -> Bool {
+        guard home.hasPrefix(Paths.home + "/.codex-") else { return false }
+        let login = LocalLogin.read(agent: .codex, configDir: home)
+        guard let email = login.email else { return false }
+        let isThisLogin = { self.isCodexAccount($0, business: login.isBusiness, email: email, configDir: home) }
+        return (data.removedAccounts ?? []).contains(where: isThisLogin) && !data.accounts.contains(where: isThisLogin)
     }
 
     /// The workspace a Codex chat last ran in, from the latest limits in its log.
@@ -2105,7 +2121,7 @@ final class Store {
         }
         if agents.contains(.codex) {
             refreshing.insert(.codex)
-            let homes = codexHomes
+            let homes = codexHomesInUse
             Task {
                 var problems: [String: String?] = [:]
                 for home in homes {
