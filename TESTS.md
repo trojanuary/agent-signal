@@ -84,7 +84,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | U08 | The Claude login email is read from Claude's local file. | ✅ |
 | U09 | Antigravity login files are never opened, even when they exist. | ✅ |
 | U10 | Plan names are readable ("Business Prolite"). | ✅ |
-| U11 | The plan Codex reports decides whether a login is labelled Business or Personal. | ✅ |
+| U11 | The plan Codex reports decides whether a login is labeled Business or Personal. | ✅ |
 | U12 | Opening an old Codex thread (which touches its file) does not bring back that thread's old numbers; the latest reading by its own time wins. | ✅ |
 | U13 | Claude limits are read from Claude Code's own saved copy in ~/.claude.json, with the time it was fetched. | ✅ |
 | U14 | A Codex chat belongs to the workspace whose limits its log last reported. | ✅ |
@@ -157,7 +157,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | A03 | An SSH session from the Code tab shows its host as the machine. A Cowork session shows its folder. Old sessions aren't added, and the account name and email in Cowork records are never kept. | ✅ |
 | A04 | A Code tab session that also sends hook events keeps the hooks' status but takes the app's title. | ✅ |
 | A05 | Remote Control starts a new session each time it connects; only the newest one per folder is shown, and the older ones are hidden, unless their process still runs. | ⏳ |
-| A06 | Claude app projects (the app's cloud projects) become AgentSignal projects, each with one grey Untracked Claude session: the newest five the first time, then each new one. Opening one again moves its card up instead of adding a second. A removed one stays gone. A session one starts on this Mac joins it. The card says how many cloud sessions use the folder and, from the Claude app's log, when one last ran a command on this Mac. | ⏳ |
+| A06 | Claude app projects (the app's cloud projects) become AgentSignal projects, each with one gray Untracked Claude session: the newest five the first time, then each new one. Opening one again moves its card up instead of adding a second. A removed one stays gone. A session one starts on this Mac joins it. The card says how many cloud sessions use the folder and, from the Claude app's log, when one last ran a command on this Mac. | ⏳ |
 | A07 | A Claude Code session with Remote Control is one card: its copy in Anthropic's list (cse_/session_ prefix) and the app's early record card are dropped. | ✅ |
 | A08 | Sessions in folders inside your home folder get their own projects instead of one project named after you; old data is fixed. | ✅ |
 | A09 | Claude Code's own session file fixes what hooks miss: a turn stopped with Esc goes from Working to Finished, a session sent to the background leaves no stuck Working card, a card left behind by /clear in the same process is Stopped, and a real session name replaces the folder name. | ⏳ |
@@ -206,7 +206,7 @@ the real Codex CLI.
 | L02 | An old Claude access token sends nothing at all; the card says limits and cloud sessions wait for Claude Code, and Attention stays quiet. `AgentSignal check` names the old token instead of waiting for an answer. | ⏳ |
 | L15 | Once Claude Code renews its token, cloud sessions are asked for again and the note on the card goes away. | ⏳ |
 | L03 | Claude cloud sessions: the organization comes from `~/.claude.json`, the session shows on Cloud in a project named after its repo, and it stops when it leaves the list. | ✅ |
-| L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the grey card is hidden, and leaving the list doesn't stop it. | ⏳ |
+| L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the gray card is hidden, and leaving the list doesn't stop it. | ⏳ |
 | L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |
 | L04 | A "too many requests" answer makes that check wait an hour, even if you click refresh. | ✅ |
 | L05 | Live Codex usage through the fake `codex app-server`: windows, plan "Business Prolite", Business label. It skips the notices sent before the answer. | ✅ |

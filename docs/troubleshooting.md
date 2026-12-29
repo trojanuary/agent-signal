@@ -25,6 +25,15 @@
 | The badge says "Download update" | The update couldn't install itself; hover over the badge for the reason. Most often your account can't change apps in **Applications**, or AgentSignal runs from somewhere else. Click the badge, download the DMG and drag AgentSignal to Applications. |
 | You want to start over | Quit AgentSignal and delete `~/Library/Application Support/AgentSignal/data.json`. |
 
+## Coming from Agent Deck
+
+AgentSignal is Agent Deck's new name. To move over:
+
+1. Quit Agent Deck, then [install AgentSignal](../README.md#install) and open it. It moves your data and settings
+   over and points your agents' hooks at itself.
+2. Codex asks you to trust the changed hooks once. Click **Trust hooks** in AgentSignal.
+3. Drag the old AgentDeck app to the Trash.
+
 ## Uninstall
 
 1. In Settings, click **Remove** next to each agent and next to the Claude status line. Or run:
