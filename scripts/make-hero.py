@@ -22,9 +22,9 @@ def load(name, scale=1.0):
 def desktop():
     bg = Image.new('RGBA', (W, H))
     d = ImageDraw.Draw(bg)
-    for y in range(H):  # soft blue-violet gradient wallpaper
+    for y in range(H):  # plain slate wallpaper, like the hero's
         t = y / H
-        d.line([(0, y), (W, y)], fill=(int(40 + 30 * t), int(52 + 10 * t), int(92 + 30 * t), 255))
+        d.line([(0, y), (W, y)], fill=(int(82 + 34 * t), int(98 + 34 * t), int(118 + 32 * t), 255))
     # menu bar
     d.rectangle([0, 0, W, 34], fill=(30, 34, 48, 235))
     d.text((18, 8), '', font=F(16), fill='white')

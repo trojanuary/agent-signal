@@ -9,7 +9,7 @@ AgentSignal tells you from the Mac menu bar, and takes you to the right terminal
 macOS 14 or later · Apple silicon · free and open source</p>
 
 <p align="center">
-  <img src="docs/images/hero.gif" width="720" alt="AgentSignal in use: the menu bar icon shows a warning triangle with a count, and clicking it opens the list of agents, projects and usage limits">
+  <img src="docs/images/hero.gif" width="900" alt="AgentSignal in use: the menu bar icon shows a warning triangle with a count, and clicking it opens the list of agents. Allow answers a permission request, Open jumps to the waiting terminal tab, and the Usage tab shows each account's limits">
 </p>
 
 You start Claude Code in one tab and Codex in another, then go do something else. Ten minutes later

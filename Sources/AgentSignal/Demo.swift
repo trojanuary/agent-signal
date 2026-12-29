@@ -42,11 +42,11 @@ enum Demo {
         let home = Paths.home
         func project(_ name: String) -> Project { Project(name: name, folders: [home + "/code/" + name]) }
         let checkout = project("checkout-api"), dashboard = project("web-dashboard"), docs = project("docs-site"),
-            mobile = project("mobile-app"), research = project("tokenizer-research")
+            mobile = project("mobile-app"), research = project("tokenizer")
 
         var claude = Account(agent: .claude, configDir: home + "/.claude")
         claude.email = "you@example.com"
-        claude.usage = [window("5-hour", 34, hours: 3), window("Weekly", 61, hours: 70), window("Weekly Fable", 92, hours: 70)]
+        claude.usage = [window("5-hour", 34, hours: 3), window("Weekly", 92, hours: 70)]
         var codexWork = Account(agent: .codex, label: "Business", configDir: home + "/.codex")
         codexWork.email = "you@company.com"; codexWork.plan = "Business"; codexWork.workspace = "plan:business"
         codexWork.usage = [window("5-hour", 18, hours: 4), window("Weekly", 40, hours: 100)]
@@ -69,9 +69,9 @@ enum Demo {
             s.started = s.lastActivity.addingTimeInterval(-40 * 60)
             return s
         }
-        var waiting = session("demo-1", .claude, claude, checkout, "Add retries to the payment webhook", .needsYou, minutesAgo: 1, runsIn: .terminal)
-        waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?")]
-        waiting.lastAsk = "retry failed webhooks three times, with a test for each case"
+        var waiting = session("demo-1", .claude, claude, checkout, "Retry failed webhooks", .needsYou, minutesAgo: 1, runsIn: .terminal)
+        waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?", decisionID: UUID().uuidString)]   // with Allow and Deny
+        waiting.lastAsk = "retry three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
         cloud.folder = ""
         /// The card's second line: where it stands (Claude app sessions), or your latest request.
@@ -84,15 +84,15 @@ enum Demo {
         let sessions = [
             waiting,
             lines(session("demo-2", .codex, codexWork, dashboard, "Refactor the auth middleware", .working, minutesAgo: 0.2, runsIn: .codexApp),
-                  ask: "move the token check into one place and keep the tests green"),
+                  ask: "move the token check into one place"),
             { var s = session("demo-3", .opencode, codexHome, docs, "Fix broken links", .working, minutesAgo: 3, runsIn: .ghostty)
               s.accountID = nil; return s }(),
             cloud,
             lines(session("demo-5", .agy, agy, mobile, "Write onboarding tests", .finished, minutesAgo: 6, runsIn: .antigravityApp),
                   ask: "cover the sign-up screens first"),
-            lines(session("demo-6", .claude, claude, research, "Train the tokenizer", .finished, minutesAgo: 14, runsIn: .claudeApp, machine: "gpu-box"),
+            lines(session("demo-6", .claude, claude, research, "Train the tokenizer", .finished, minutesAgo: 14, runsIn: .ghostty, machine: "gpu-box"),
                   ask: "train on the cleaned corpus and compare with last week's run",
-                  report: "run 14 done: 2.1% fewer tokens than run 13; results in eval.md"),
+                  report: "run 14 done: 2.1% fewer tokens than run 13"),
             lines(session("demo-7", .codex, codexHome, checkout, "Explain the retry logic", .stopped, minutesAgo: 90, runsIn: .terminal),
                   ask: "why does it retry twice on a timeout?"),
             // Two more sessions in the same folder: each has its own name, not the folder's.

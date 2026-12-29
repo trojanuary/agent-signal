@@ -63,13 +63,21 @@ export AGENTSIGNAL_SUPPORT=/tmp/agentsignal-demo AGENTSIGNAL_HOME=/Users/you AGE
 
 `AGENTSIGNAL_OFFLINE=1` turns off every online check. Add `AGENTSIGNAL_DEMO_UNREAD=1` for blue unread
 dots, `AGENTSIGNAL_DEMO_BLOCKED=1` for the "pop-ups blocked" item, or `AGENTSIGNAL_DEMO_PAUSED=1` for a Claude
-card that waits for its login. Run the demo from
-`.build/release/AgentSignal`, not from an app bundle, so macOS never sees a second AgentSignal.
+card that waits for its login. Run the demo from `.build/release/AgentSignal`, not from an app bundle, so
+macOS never sees a second AgentSignal.
 
-`hero.gif` is a screen recording of the demo (`screencapture -v` of the whole screen, with
-desktop icons, widgets, the Dock and other apps hidden), turned into a 24 fps GIF 960 pixels wide
-with ffmpeg's `palettegen` and `paletteuse`, then sped up 1.5x. `menubar-context.png` is put together from the screenshots by
-`python3 scripts/make-hero.py docs/images` (needs Pillow).
+`hero.gif` is a screen recording of two real Claude Code sessions in Terminal tabs, just under 8 seconds
+long. Only the model's replies are canned: they come from `scripts/hero-api.py`, which also says how to
+start the sessions. The hooks are installed, and "Answer permission prompts from the menu bar" is on in
+Settings, which is what shows Allow. The demo's own "Retry failed webhooks" and "Fix broken links" sessions
+are taken out of `data.json`, so the real ones stand in for them. `screencapture -v -R` records only the
+menu bar corner, the popover and the Terminal window: the icon opens the popover, Allow answers the prompt,
+Open jumps to the other tab, then the Usage tab. Cut the frame or two where the popover is open but still
+blank, then make a 20 fps GIF 1400 pixels wide with ffmpeg's `palettegen` and `paletteuse`.
+
+`popover-projects.png` and `popover-usage.png` are cut off below their last card.
+`menubar-context.png` is put together from the screenshots by `python3 scripts/make-hero.py docs/images`
+(needs Pillow).
 
 `menubar-tour.png`, the three popover tabs under the menu bar icon, is made the same way by
 `python3 scripts/make-tour.py docs/images`. To open the popover on a given tab, start the demo
