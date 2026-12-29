@@ -50,7 +50,7 @@ enum Demo {
         let home = Paths.home
         func project(_ name: String) -> Project { Project(name: name, folders: [home + "/code/" + name]) }
         let checkout = project("checkout-api"), dashboard = project("web-dashboard"), docs = project("docs-site"),
-            mobile = project("mobile-app"), research = project("tokenizer-research")
+            mobile = project("mobile-app"), research = project("tokenizer")
 
         var claude = Account(agent: .claude, configDir: home + "/.claude")
         claude.email = "you@example.com"
@@ -77,7 +77,7 @@ enum Demo {
             s.started = s.lastActivity.addingTimeInterval(-40 * 60)
             return s
         }
-        var waiting = session("demo-1", .claude, claude, checkout, "Add retries to the payment webhook", .needsYou, minutesAgo: 1, runsIn: .terminal)
+        var waiting = session("demo-1", .claude, claude, checkout, "Retry failed payment webhooks", .needsYou, minutesAgo: 1, runsIn: .terminal)
         waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?", decisionID: UUID().uuidString)]   // with Allow and Deny
         waiting.lastAsk = "retry three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
