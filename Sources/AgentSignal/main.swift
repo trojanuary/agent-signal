@@ -129,8 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         done([.banner, .sound, .list])
     }
 
-    /// A click on a session's pop-up opens that session. On the long-stopped pop-up, "Hide them" hides;
-    /// anything else only shows them, outlined, in the main window. Other pop-ups open the main window.
+    /// A click on a pop-up opens the menu bar popover, on that session if it's about one. On the
+    /// long-stopped pop-up, "Hide them" hides; anything else only shows them, outlined, in the popover.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping () -> Void) {
         let category = response.notification.request.content.categoryIdentifier
@@ -138,14 +138,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let id = response.notification.request.identifier
         DispatchQueue.main.async {
             if category.isEmpty, action == UNNotificationDefaultActionIdentifier {
-                if let session = Store.current?.data.sessions.first(where: { $0.id == id }) { Actions.open(session) }
-                else { NotificationCenter.default.post(name: .openMainWindow, object: nil) }
+                Store.current?.sessionToShow = id
+                MenuBarPopover.open()
             }
             if category == Store.stoppedCategory, action != UNNotificationDismissActionIdentifier {
                 if action == Store.hideAction { Store.current?.hideLongStopped() }
                 else {
-                    NotificationCenter.default.post(name: .openMainWindow, object: nil)
-                    // After the window is up, so it sees the request.
+                    MenuBarPopover.open()
+                    // After the popover is up, so it sees the request.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Store.current?.showLongStopped() }
                 }
             }
@@ -222,6 +222,23 @@ struct MenuBarLabel: View {
     }
 }
 
+/// Opens and closes the popover with a click on its icon: SwiftUI has no call for it, and closing only
+/// the window leaves the icon lit, so the next click does nothing.
+@MainActor
+enum MenuBarPopover {
+    static weak var window: NSWindow?   // set the first time the popover opens
+
+    static func open() { if window?.isVisible != true { clickIcon() } }
+    static func close() { if window?.isVisible == true { clickIcon() } }
+
+    private static func clickIcon() {
+        func button(in view: NSView) -> NSStatusBarButton? {
+            view as? NSStatusBarButton ?? view.subviews.lazy.compactMap(button).first
+        }
+        NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
+    }
+}
+
 /// MenuBarExtra keeps the popover's views alive after it closes, so every change to the data
 /// redrew all its cards out of sight, and each redraw of a `.help()` tooltip left memory behind
 /// that was never freed (86 to 169 MB in 17 minutes of a busy agent). The popover is only drawn
@@ -235,6 +252,7 @@ struct PopoverHost: View {
             .frame(width: 420, height: 680)
             // SwiftUI only reports the popover appearing and disappearing the first time; its window always knows.
             .background(WindowReader { window in
+                MenuBarPopover.window = window
                 watch = window.observe(\.isVisible, options: .initial) { window, _ in
                     MainActor.assumeIsolated {
                         open = window.isVisible
