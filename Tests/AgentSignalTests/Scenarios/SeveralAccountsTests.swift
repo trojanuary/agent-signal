@@ -223,7 +223,8 @@ final class SeveralAccountsTests: ReplayTestCase {
         store.hardRefresh(.claude)
         XCTAssertTrue(waitFor { self.used == ["Business 71", "Personal 20"] && self.store.claudeCloudPaused.isEmpty })
         XCTAssertEqual(store.claudeUsagePaused, [])
-        XCTAssertEqual(runs.sorted(), ["claude auth status in \(work)", "claude auth status in default"], "each in its own folder")
+        let renewal = "claude " + Online.renewClaude.joined(separator: " ")
+        XCTAssertEqual(runs.sorted(), ["\(renewal) in \(work)", "\(renewal) in default"], "each in its own folder")
         XCTAssertEqual(store.hardRefreshProblems, [:])
     }
 
@@ -684,7 +685,7 @@ final class SeveralAccountsTests: ReplayTestCase {
         TestEnv.write("""
             #!/bin/bash
             echo "claude $* in ${CLAUDE_CONFIG_DIR:-default}" >> '\(Paths.home)/runs.log'
-            [ "$CLAUDE_CONFIG_DIR" = '\(home)' ] && echo '\(login)' > "$CLAUDE_CONFIG_DIR/.credentials.json"
+            [ "$1 $2" = "-p /usage" ] && [ "$CLAUDE_CONFIG_DIR" = '\(home)' ] && echo '\(login)' > "$CLAUDE_CONFIG_DIR/.credentials.json"
             exit 0
             """, to: path)
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)

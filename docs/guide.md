@@ -299,7 +299,7 @@ What it runs, in the background and without a Terminal window:
 
 | Agent | Runs | Then |
 | --- | --- | --- |
-| Claude | `claude auth status`, which shows who is signed in. Like any Claude Code command, it renews a token that ran out. Runs for each Claude login folder | Asks for limits and cloud sessions again |
+| Claude | `claude -p /usage`, which shows your limits. To ask for them, Claude Code renews a token that ran out. Your hooks and MCP servers don't run, and no session is saved. Runs for each Claude login folder | Asks for limits and cloud sessions again |
 | Codex | Codex's own `codex app-server`, asked to renew the login (`account/read`), for each Codex login folder | Asks for limits and cloud sessions again |
 | Antigravity | Nothing extra: ↻ already runs agy itself (`agy -p /usage`) | |
 

@@ -32,7 +32,7 @@ from the first request:
 - **Adding an account** runs `claude auth login` or `codex login` in Terminal. You sign in there and in your browser;
   AgentSignal doesn't see your password or the code. It only notices that the folder is signed in.
 - **A hard refresh has the agent renew its own login.** Only when you pick
-  [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude auth status`, or asks
+  [Hard refresh](guide.md#hard-refresh), and at most once a minute, AgentSignal runs `claude -p /usage`, or asks
   Codex's own `codex app-server` to renew its login. Those programs go online themselves and save the new login
   where they always do. AgentSignal never handles the part of the login that renews it, and no message is sent to a model.
 - **Your Codex login is only sent if you turn on Codex cloud sessions**, and only to OpenAI. The other

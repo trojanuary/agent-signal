@@ -65,7 +65,9 @@ final class SafetyTests: AgentSignalTestCase {
 
     func test_X07_aHardRefreshOnlyRunsWhenYouClickIt() {
         let online = sources["Online.swift"] ?? "", store = sources["Store.swift"] ?? ""
-        XCTAssertTrue(online.contains(#"process.arguments = ["auth", "status"]"#), "the only claude command: it sends no message")
+        XCTAssertTrue(online.contains("process.arguments = renewClaude"), "the only claude command")
+        XCTAssertEqual(Array(Online.renewClaude.prefix(2)), ["-p", "/usage"], "a built-in command: it sends no message")
+        XCTAssertTrue(Online.renewClaude.contains(#"{"disableAllHooks":true}"#), "or the run would show up as a card")
         for renew in ["renewClaudeLogin", "renewCodexLogin"] {
             let calls = sources.flatMap { file, text in text.components(separatedBy: "Online." + renew).dropFirst().map { _ in file } }
             XCTAssertEqual(calls, ["Store.swift"], "\(renew) is called from one place")

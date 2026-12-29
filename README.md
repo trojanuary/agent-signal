@@ -96,7 +96,7 @@ and uses none of your limits. If the sign-in itself has ended, the card tells yo
 
 | | ↻ | Hard refresh |
 | --- | --- | --- |
-| **Claude** | Asks Anthropic for your limits | Runs `claude auth status` first, which renews the login |
+| **Claude** | Asks Anthropic for your limits | Runs `claude -p /usage` first, which renews the login |
 | **Codex** | Asks Codex's own program for your limits | Has that program renew the login first |
 | **Antigravity** | Runs agy itself (`agy -p /usage`) | Same as ↻ |
 
