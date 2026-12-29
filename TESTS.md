@@ -283,7 +283,7 @@ above each test tells its story.
 | `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 0 |
 | `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 2 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 22 | 2 |
 
 ## Known issues
 
