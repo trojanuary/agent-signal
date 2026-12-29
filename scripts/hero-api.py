@@ -3,7 +3,8 @@
 #   python3 scripts/hero-api.py    then, in each tab:
 #   ANTHROPIC_BASE_URL=http://127.0.0.1:8123 ANTHROPIC_API_KEY=demo claude "<one of the prompts below>"
 import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 
 QUESTION = {'questions': [{
     'question': 'Delete the 3 pages nothing links to?', 'header': 'Old pages', 'multiSelect': False,
@@ -73,4 +74,5 @@ class API(BaseHTTPRequestHandler):
 
     def log_message(self, *args): pass
 
-ThreadingHTTPServer(('127.0.0.1', 8123), API).serve_forever()
+ThreadingTCPServer.allow_reuse_address = True
+ThreadingTCPServer(('127.0.0.1', 8123), API).serve_forever()
