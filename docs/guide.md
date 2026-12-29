@@ -129,8 +129,8 @@ From top to bottom:
    - **⤢** (the expand arrows) opens the main window, the full dashboard (⌘O).
    - **⚙** opens Settings, and **⏻** quits.
 2. **Agents · Projects · Usage** tabs switch between the three views.
-3. **Filters** (Agents only): All, Needs you, Working, Finished, Stopped, each with a count. The **🗑** chip on
-   the right lists the sessions you've hidden; you can bring each one back or remove it for good.
+3. **Filters** (Agents only): All, Needs you, Working, Finished, Stopped, each with a count. The chip with the
+   crossed-out eye on the right lists the sessions you've hidden; you can bring each one back or remove it for good.
 4. **Attention:** things that need you that aren't sessions. In the screenshot, a Claude weekly
    limit is 92% used. It also lists Codex logins that have expired, Codex hooks waiting for your
    approval, and agents on this Mac that aren't connected yet.

@@ -141,7 +141,7 @@ struct PopoverView: View {
             chip("Finished \(store.sessions(status: .finished).count)", .finished)
             chip("Stopped \(store.sessions(status: .stopped).count)", .stopped)
             Spacer(minLength: 0)
-            trashChip
+            hiddenChip
         }
         .padding(.horizontal, 10).padding(.bottom, 4)
     }
@@ -161,10 +161,10 @@ struct PopoverView: View {
     }
 
     /// Far right of the filter row: the hidden sessions, to bring back or remove for good.
-    private var trashChip: some View {
+    private var hiddenChip: some View {
         Button { showHidden.toggle() } label: {
             HStack(spacing: 2) {
-                Image(systemName: "trash").font(.system(size: 9.5))
+                Image(systemName: "eye.slash").font(.system(size: 9.5))
                 Text("\(store.hiddenSessions.count)")
             }
             .font(.system(size: 10, weight: showHidden ? .semibold : .regular))
