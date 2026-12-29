@@ -79,7 +79,7 @@ enum Demo {
         }
         var waiting = session("demo-1", .claude, claude, checkout, "Add retries to the payment webhook", .needsYou, minutesAgo: 1, runsIn: .terminal)
         waiting.requests = [.init(text: "Allow Bash: npm test -- webhooks?", decisionID: UUID().uuidString)]   // with Allow and Deny
-        waiting.lastAsk = "retry failed webhooks three times, with a test for each case"
+        waiting.lastAsk = "retry three times, with a test for each case"
         var cloud = session("demo-4", .claude, claude, checkout, "Upgrade dependencies", .working, minutesAgo: 2, runsIn: .cloud, machine: "Cloud")
         cloud.folder = ""
         /// The card's second line: where it stands (Claude app sessions), or your latest request.
@@ -92,7 +92,7 @@ enum Demo {
         let sessions = [
             waiting,
             lines(session("demo-2", .codex, codexWork, dashboard, "Refactor the auth middleware", .working, minutesAgo: 0.2, runsIn: .codexApp),
-                  ask: "move the token check into one place and keep the tests green"),
+                  ask: "move the token check into one place"),
             { var s = session("demo-3", .opencode, codexHome, docs, "Fix broken links", .working, minutesAgo: 3, runsIn: .ghostty)
               s.accountID = nil; return s }(),
             cloud,
@@ -100,7 +100,7 @@ enum Demo {
                   ask: "cover the sign-up screens first"),
             lines(session("demo-6", .claude, claude, research, "Train the tokenizer", .finished, minutesAgo: 14, runsIn: .ghostty, machine: "gpu-box"),
                   ask: "train on the cleaned corpus and compare with last week's run",
-                  report: "run 14 done: 2.1% fewer tokens than run 13; results in eval.md"),
+                  report: "run 14 done: 2.1% fewer tokens than run 13"),
             lines(session("demo-7", .codex, codexHome, checkout, "Explain the retry logic", .stopped, minutesAgo: 90, runsIn: .terminal),
                   ask: "why does it retry twice on a timeout?"),
             // Two more sessions in the same folder: each has its own name, not the folder's.
