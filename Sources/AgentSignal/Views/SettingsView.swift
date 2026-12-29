@@ -48,7 +48,7 @@ struct SettingsView: View {
 
             Section(header: Text("Accounts").capsLabel()) { LoginsView() }
 
-            Section(header: Text("Claude usage").capsLabel()) {
+            Section(header: Text("Usage and cloud sessions").capsLabel()) {
                 Toggle(isOn: $liveClaudeUsage) {
                     VStack(alignment: .leading) {
                         Text("Live Claude usage")
@@ -85,6 +85,7 @@ struct SettingsView: View {
                         Text("Codex cloud sessions")
                         Text("Every 2 minutes, lists your Codex cloud sessions and checks whether a running one is waiting for you. Codex has no command for this any more, so AgentSignal reads your Codex login and sends it to OpenAI's own Codex server. It only listens and never answers for you. OpenAI doesn't document this, so it can stop working, and there may be some account risk. Off by default.")
                             .font(.caption).foregroundStyle(.secondary)
+                        if !cloudSessions { Text("Turn on Cloud sessions first.").font(.caption).foregroundStyle(Theme.amber) }
                     }
                 }
                 .disabled(!cloudSessions)

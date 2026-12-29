@@ -228,11 +228,15 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Snoozing late at night "until tomorrow morning" means the morning after you sleep.
     func test_snoozeTakenAfterMidnightEndsThisMorning() {
-        XCTExpectFailure("Known issue 71: \"Until tomorrow morning\" after midnight lasts 32 hours")
         let calendar = Calendar.current
         let night = calendar.date(bySettingHour: 0, minute: 30, second: 0, of: Date())!
         let until = SnoozeButton.tomorrowMorning(now: night)
         XCTAssertLessThan(until.timeIntervalSince(night), 12 * 3600, "not 9 AM a day and a half later")
+        for hour in [5, 13, 23] {
+            let day = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: Date())!
+            let next = calendar.date(byAdding: .day, value: 1, to: day)!
+            XCTAssertEqual(SnoozeButton.tomorrowMorning(now: day), calendar.date(bySettingHour: 9, minute: 0, second: 0, of: next)!, "from \(hour):00")
+        }
     }
 
     // Snooze a question, restart, hide the card, show it, night passes: snoozed until it runs out, then counted.

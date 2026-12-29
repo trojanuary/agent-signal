@@ -84,43 +84,20 @@ struct SessionCard: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     StatusLabel(session: session).padding(.top, 1)
                     Spacer(minLength: 0)   // pushes the buttons down onto the chips row
-                    // Small buttons under the status, so cards stay two lines tall. On hover:
-                    // ✓ finished (working cards), ■ stop or ▶ resume, then hide. Open shows on
-                    // finished/needs-you cards, and on hover except on working ones (they have three already).
+                    // Always there: Open on finished and needs-you cards, and until when a card is snoozed.
                     HStack(spacing: 3) {
-                        // Snooze a waiting card: on hover, and always once snoozed (it shows until when).
-                        if session.status == .needsYou, hovering || snoozed {
-                            SnoozeButton(key: Store.snoozeKey(session))
-                        }
-                        if hovering {
-                            if working || session.status == .needsYou {
-                                pill(symbol: "checkmark", help: "Mark as finished") { store.setStatus(session, .finished) }
-                            }
-                            // Where AgentSignal can't reach the agent (app and cloud sessions),
-                            // Stop marks it stopped and Resume opens it.
-                            if session.status != .stopped && session.status != .untracked {
-                                if Actions.canStop(session) {
-                                    pill(symbol: "stop.fill", help: "Stop: interrupts the current turn, like pressing Esc. Nothing is lost.") {
-                                        Actions.stop(session)
-                                    }
-                                } else {
-                                    pill(symbol: "stop.fill", help: "Mark as stopped. AgentSignal can't stop a session in an app or the cloud; stop it there.") {
-                                        store.setStatus(session, .stopped)
-                                    }
-                                }
-                            }
-                            if session.status == .stopped {
-                                pill(symbol: "play.fill", help: Actions.canResume(session) ? "Resume this conversation in a new terminal" : "Open it to continue there") {
-                                    if Actions.canResume(session) { Actions.resume(session, account: account) } else { Actions.open(session) }
-                                }
-                            }
-                            pill(symbol: "eye.slash", help: "Hide this session. It comes back when the agent is active in it again.") {
-                                store.setHidden(session, true)
-                            }
-                        }
-                        if (hovering && !working) || session.status == .needsYou || session.status == .finished {
-                            pill(openTitle, help: "Open where it runs") { Actions.open(session) }
-                        }
+                        if snoozed { SnoozeButton(key: Store.snoozeKey(session)) }
+                        if session.status == .needsYou || session.status == .finished { openButton }
+                    }
+                }
+                // The rest float over the card while the pointer is on it, so the name and folder keep
+                // their room. Moved out by its own padding, which keeps Open exactly where it was.
+                .overlay(alignment: .bottomTrailing) {
+                    if hovering {
+                        hoverButtons.padding(3)
+                            .background(Theme.cardRaised, in: Capsule())
+                            .overlay(Capsule().stroke(Theme.chipBorder))
+                            .offset(x: 3, y: 3)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -152,12 +129,50 @@ struct SessionCard: View {
         .contextMenu {
             Button("Open") { Actions.open(session) }
             Button("Reveal in Finder") { Actions.reveal(folder: session.folder) }
+                .disabled(session.folder.isEmpty)   // cloud sessions
             MarkAsButtons(session: session)
             Divider()
             Button("Hide") { store.setHidden(session, true) }
             Button("Remove from list", role: .destructive) { store.remove(session) }
         }
         .opacity(selected ? 1 : snoozed ? 0.6 : session.status == .stopped ? 0.8 : session.status == .untracked ? 0.6 : 1)
+    }
+
+    private var openButton: some View {
+        pill(openTitle, help: "Open where it runs") { Actions.open(session) }
+    }
+
+    /// Snooze (waiting cards), ✓ finished, ■ stop or ▶ resume, hide, and Open except on working cards.
+    private var hoverButtons: some View {
+        HStack(spacing: 3) {
+            if session.status == .needsYou { SnoozeButton(key: Store.snoozeKey(session)) }
+            if working || session.status == .needsYou {
+                pill(symbol: "checkmark", help: "Mark as finished") { store.setStatus(session, .finished) }
+            }
+            // Where AgentSignal can't reach the agent (app and cloud sessions),
+            // Stop marks it stopped and Resume opens it.
+            if session.status != .stopped && session.status != .untracked {
+                if Actions.canStop(session) {
+                    pill(symbol: "stop.fill", help: "Stop: interrupts the current turn, like pressing Esc. Nothing is lost.") {
+                        Actions.stop(session)
+                    }
+                } else {
+                    pill(symbol: "stop.fill", help: "Mark as stopped. AgentSignal can't stop a session in an app or the cloud; stop it there.") {
+                        store.setStatus(session, .stopped)
+                    }
+                }
+            }
+            if session.status == .stopped {
+                pill(symbol: "play.fill", help: Actions.canResume(session) ? "Resume this conversation in a new terminal" : "Open it to continue there") {
+                    if Actions.canResume(session) { Actions.resume(session, account: store.account(session.accountID)) } else { Actions.open(session) }
+                }
+            }
+            pill(symbol: "eye.slash", help: "Hide this session. It comes back when the agent is active in it again.") {
+                store.setHidden(session, true)
+            }
+            if !working { openButton }
+        }
+        .fixedSize()
     }
 
     private var snoozed: Bool { session.status == .needsYou && store.snoozedUntil(Store.snoozeKey(session)) != nil }
@@ -271,7 +286,6 @@ struct PlaceChips: View {
             // Just the folder's name; the full path shows on hover. No folder (cloud sessions), no chip.
             if !folder.isEmpty {
                 chip(symbol: "folder", text: (folder as NSString).lastPathComponent, help: "\(machine): \(tildePath(folder))")
-                    .layoutPriority(1)   // shrinks last: hover buttons take the empty space first
             }
         }
         .font(.system(size: 10.5))
@@ -324,11 +338,12 @@ struct SnoozeButton: View {
         }
     }
 
-    /// 9 AM tomorrow.
+    /// The next 9 AM after you sleep: before 5 AM that is today's, later in the day tomorrow's.
     static func tomorrowMorning(now: Date = Date()) -> Date {
         let calendar = Calendar.current
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
-        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow)!
+        let stillNight = calendar.component(.hour, from: now) < 5
+        let day = stillNight ? now : calendar.date(byAdding: .day, value: 1, to: now)!
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
     }
 }
 
@@ -374,7 +389,7 @@ struct ProjectCard: View {
                     }
                 }
                 if renaming == "project" { nameField { var p = project; p.name = $0; store.update(p) } }
-                else { Text(project.name).capsLabel(size: 11, color: Theme.text).lineLimit(1) }   // like the main window's project titles
+                else { Text(project.name).font(.system(size: 12, weight: .semibold)).lineLimit(1) }
                 Spacer(minLength: 4)
                 pill(sessions, .needsYou, "▲")
                 pill(sessions, .working, "●")
@@ -432,7 +447,7 @@ struct ProjectCard: View {
         Button("Rename…") { newName = s.title; renaming = s.id }
         MarkAsButtons(session: s)
         Menu("Move to project") {
-            ForEach(store.data.projects.filter { $0.id != project.id }) { p in
+            ForEach(store.shownProjects.filter { $0.id != project.id }) { p in
                 Button(p.name) { store.edit(s.id) { $0.projectID = p.id } }
             }
         }
@@ -498,8 +513,8 @@ struct UsageCard: View {
                 AgentIcon(agent: account.agent, account: account, size: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     // Skip the plan when the title already ends with it (no "Business  Business").
-                    (Text(account.title.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8)   // like capsLabel(), as on the project titles
-                        + Text(account.plan.flatMap { account.title.hasSuffix($0) ? nil : "  \($0.uppercased())" } ?? "").font(.system(size: 10, weight: .semibold)).kerning(0.8).foregroundColor(Theme.secondaryText))
+                    (Text(account.title).font(.system(size: 12, weight: .semibold))   // like the project titles
+                        + Text(account.plan.flatMap { account.title.hasSuffix($0) ? nil : "  \($0)" } ?? "").font(.system(size: 11)).foregroundColor(Theme.secondaryText))
                         .lineLimit(1)
                     if !account.email.isEmpty {
                         Text(account.email).font(.system(size: 10)).foregroundStyle(Theme.secondaryText)
@@ -557,19 +572,21 @@ struct UsageCard: View {
             ForEach(account.currentUsage, id: \.name) { w in
                 HStack(spacing: 8) {
                     Text(w.name).capsLabel().lineLimit(1).frame(width: 92, alignment: .leading)   // fits "WEEKLY FABLE"
-                    ProgressBar(value: w.usedPercent / 100, color: Theme.usageColor(account.agent), pace: w.evenPace())
+                    ProgressBar(value: w.usedPercent / 100, color: w.nearlyFull ? Theme.amberStrong : Theme.usageColor(account.agent), pace: w.evenPace())
                         .help(w.evenPace().map { "The mark is where you'd be using the limit evenly: \(Int(($0 * 100).rounded()))%" } ?? "")
-                    Text("\(Int(w.usedPercent.rounded()))%").frame(width: 36, alignment: .trailing).monospacedDigit()
-                    if let out = w.runsOut(), let resets = w.resetsAt {
-                        // On track to run out before the reset: say when, instead of the reset time.
-                        Text("out in \(timeLeft(until: out))")
-                            .foregroundStyle(Theme.amber).lineLimit(1).fixedSize()
-                            .help("At this pace it runs out before it resets \(resetText(resets))")
-                    } else {
-                        // No reset time means the window already reset since you last used it.
-                        Text(w.resetsAt.map { "resets \(resetText($0))" } ?? "no recent use")
-                            .foregroundStyle(Theme.secondaryText).lineLimit(1).fixedSize()
+                    Text("\(w.percent)%").frame(width: 36, alignment: .trailing).monospacedDigit()
+                    Group {
+                        if let out = w.runsOut(), let resets = w.resetsAt {
+                            // On track to run out before the reset: say when, instead of the reset time.
+                            Text("out in \(timeLeft(until: out))").foregroundStyle(Theme.amber)
+                                .help("At this pace it runs out before it resets \(resetText(resets))")
+                        } else {
+                            // No reset time means the window already reset since you last used it.
+                            Text(w.resetsAt.map { "resets \(resetText($0))" } ?? "no recent use").foregroundStyle(Theme.secondaryText)
+                        }
                     }
+                    .lineLimit(1).fixedSize()
+                    .frame(minWidth: 92, alignment: .trailing)   // fits "resets Wed 10 PM", so every bar ends at the same place
                 }
                 .font(.system(size: 10.5))
             }
@@ -658,20 +675,6 @@ struct UsageCard: View {
         }
         .buttonStyle(.plain).foregroundStyle(Theme.secondaryText)
     }
-
-    /// Short, so it fits beside the title: "10:30pm" today, otherwise "12/4 at 2:32pm".
-    private func asOfText(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = Calendar.current.isDateInToday(date) ? "h:mma" : "M/d 'at' h:mma"
-        f.amSymbol = "am"; f.pmSymbol = "pm"
-        return f.string(from: date)
-    }
-
-    private func resetText(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = Calendar.current.isDateInToday(date) ? "h:mm a" : "EEE h a"
-        return f.string(from: date)
-    }
 }
 
 /// ↻ that spins while a refresh is under way.
@@ -731,7 +734,7 @@ struct ProgressBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.track)
-                RoundedRectangle(cornerRadius: 3).fill(value > 0.85 ? Theme.amberStrong : color)
+                RoundedRectangle(cornerRadius: 3).fill(color)
                     .frame(width: geo.size.width * min(max(value, 0), 1))
                 if let pace {
                     Capsule().fill(Theme.text.opacity(0.8))
@@ -776,7 +779,7 @@ struct AgyUsageEditor: View {
 
     private func load() {
         let w = account.usage.first { $0.name == window }
-        percent = w.map { String(Int($0.usedPercent)) } ?? ""
+        percent = w.map { String($0.percent) } ?? ""
         if let r = w?.resetsAt { resets = r }
     }
 

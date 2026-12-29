@@ -336,9 +336,12 @@ enum ClaudeApp {
     private static func clean(_ text: String) -> String { clean(text, keepTags: false) }
     private static func clean(_ text: String, keepTags: Bool) -> String {
         // A message copied into a Claude project's envelope has its < > & written as &lt; &gt; &amp;.
+        // What you typed straight in (keepTags) stays as you wrote it.
         var text = text
-        for (code, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
-            text = text.replacingOccurrences(of: code, with: character)
+        if !keepTags {
+            for (code, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+                text = text.replacingOccurrences(of: code, with: character)
+            }
         }
         // A reply starts with a marker and the quoted line it answers ("> …"): neither is the request.
         let unquoted = text.replacingOccurrences(of: #"<!--[\s\S]*?-->"#, with: " ", options: .regularExpression)
@@ -353,10 +356,10 @@ enum ClaudeApp {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    /// Its first sentence, at most about 60 characters, cut between words.
+    /// Its first sentence, at most about 60 characters, cut between words. "e.g.", "i.e." and "vs." don't end one.
     private static func shorten(_ text: String) -> String {
         var s = text
-        if let end = s.range(of: #"[.?!](\s|$)"#, options: .regularExpression), s.distance(from: s.startIndex, to: end.lowerBound) >= 12 {
+        if let end = s.range(of: #"(?i)(?<!\b(?:e\.g|i\.e|vs))[.?!](\s|$)"#, options: .regularExpression), s.distance(from: s.startIndex, to: end.lowerBound) >= 12 {
             s = String(s[...end.lowerBound])
             if s.hasSuffix(".") { s.removeLast() }
         }

@@ -42,7 +42,7 @@ struct SessionDetailView: View {
 
             labeled("Project") {
                 Menu {
-                    ForEach(store.data.projects) { p in Button(p.name) { set(session, \.projectID, p.id) } }
+                    ForEach(store.shownProjects) { p in Button(p.name) { set(session, \.projectID, p.id) } }
                 } label: { menuField(store.project(session.projectID)?.name ?? "None") }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             }
@@ -67,7 +67,7 @@ struct SessionDetailView: View {
             }
 
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 6) {
-                info("Folder", tildePath(session.folder)).help(session.folder)
+                if !session.folder.isEmpty { info("Folder", tildePath(session.folder)).help(session.folder) }   // cloud sessions have none
                 info("Machine", session.machine)
                 info("Last active", "\(shortAge(session.lastActivity)) · started " + (shortAge(session.started) == "now" ? "just now" : "\(shortAge(session.started)) ago"))
                 info("Runs in", session.runsIn.label + (session.tty.map { " · \($0.replacingOccurrences(of: "/dev/", with: ""))" } ?? ""))
@@ -102,7 +102,7 @@ struct SessionDetailView: View {
             } else {
                 HStack(spacing: 6) {
                     button([.claudeApp, .codexApp, .antigravityApp].contains(session.runsIn) ? "Open in App" : "Open") { Actions.open(session) }
-                    button("Reveal in Finder") { Actions.reveal(folder: session.folder) }
+                    if !session.folder.isEmpty { button("Reveal in Finder") { Actions.reveal(folder: session.folder) } }
                     // For a session still shown as working that you know is done (the agent may have
                     // ended without telling AgentSignal). Hand-tracked sessions have their own Status menu.
                     if session.manual != true, [.working, .starting, .needsYou].contains(session.status) {

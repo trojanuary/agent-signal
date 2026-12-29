@@ -36,6 +36,7 @@ final class FormattingTests: AgentSignalTestCase {
 
     func test_F06_machineIconMatchesKind() {
         XCTAssertEqual(machineSymbol("hpc-login01 (SSH)"), "server.rack")
+        for name in ["gpu-box", "node-07", "devbox"] { XCTAssertEqual(machineSymbol(name), "server.rack", name) }
         XCTAssertEqual(machineSymbol("Mac Studio"), "desktopcomputer")
         XCTAssertEqual(machineSymbol("MacBook Pro"), "laptopcomputer")
     }
@@ -47,5 +48,15 @@ final class FormattingTests: AgentSignalTestCase {
         XCTAssertEqual(timeLeft(until: now.addingTimeInterval(2 * 3600), now: now), "2h")
         XCTAssertEqual(timeLeft(until: now.addingTimeInterval(51 * 3600), now: now), "2d 3h")
         XCTAssertEqual(timeLeft(until: now.addingTimeInterval(10), now: now), "1m")
+    }
+
+    func test_F08_usageCardTimesAreWrittenAlike() {
+        let calendar = Calendar.current
+        let tonight = calendar.date(bySettingHour: 22, minute: 30, second: 0, of: Date())!
+        XCTAssertEqual(asOfText(tonight), resetText(tonight))
+        let friday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 18))!
+        XCTAssertTrue(asOfText(friday).hasPrefix("12/4 at 6:00"))
+        // Both write the hour the same way: "6:00 PM" and "Fri 6 PM".
+        XCTAssertEqual(asOfText(friday).split(separator: " ").last, resetText(friday).split(separator: " ").last)
     }
 }

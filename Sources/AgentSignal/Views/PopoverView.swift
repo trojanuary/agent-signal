@@ -48,6 +48,7 @@ struct PopoverView: View {
         .foregroundStyle(Theme.text)
         .background(WindowReader { popoverWindow = $0 })
         .onChange(of: selected) { showDetail() }
+        .onChange(of: mode) { selected = nil }   // the details belong to a card on the tab you left
         // Opening the popover reads everything: the menu bar dot goes, and the cards that
         // changed keep their dot until the popover closes.
         .onAppear {

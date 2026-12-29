@@ -76,7 +76,7 @@ struct MainWindow: View {
             case .account(let a): Text("“\(a.title)” is removed. It comes back if that login reports again.")
             }
         }
-        .frame(minWidth: 900, minHeight: 560)
+        .frame(minWidth: 1060, minHeight: 560)
     }
 
     // MARK: Renaming (AgentSignal's own names; the agents aren't changed)
@@ -108,7 +108,7 @@ struct MainWindow: View {
     private var sidebarList: some View {
         List(selection: $sidebar) {
             Section {
-                let shown = store.orderedProjects.filter { $0.hidden != true }
+                let shown = store.shownProjects
                 ForEach(shown) { p in
                     row(p.name, p.claudeProject == true ? "cloud" : "folder", Theme.secondaryText, store.sessions(in: p).count, .project(p.id))
                         .contextMenu {
@@ -138,7 +138,7 @@ struct MainWindow: View {
             } header: { Text("Sessions").capsLabel() }
 
             Section {
-                ForEach(Array(Set(store.data.sessions.map(\.machine) + [store.machineName])).sorted(), id: \.self) { m in
+                ForEach(store.shownMachines, id: \.self) { m in
                     row(m, machineSymbol(m), Theme.secondaryText, store.sessions.filter { $0.machine == m }.count, .machine(m))
                 }
             } header: { Text("Machines").capsLabel() }
@@ -230,21 +230,23 @@ struct MainWindow: View {
             }
     }
 
+    /// The smallest widths add up to what the smallest window has room for, so it never scrolls sideways.
+    /// The space left over in a wider window goes to the names and folders first (the others have a largest width).
     private var table: some View {
         Table(of: Session.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("Status", value: \.statusRank) { s in StatusLabel(session: s, pill: true) }
-                .width(min: 100, ideal: 130).customizationID("status")
+                .width(min: 112, ideal: 112, max: 116).customizationID("status")
             TableColumn("Session", value: \.sortTitle) { s in
                 HoverPencil(action: { newName = s.title; renaming = .session(s) }) { cell(s.title, "title").fontWeight(.medium) }
             }
-                .width(min: 100, ideal: 200).customizationID("title")
+                .width(min: 120, ideal: 120).customizationID("title")
             TableColumn("Agent", value: \.agentLabel) { s in
                 HStack(spacing: 6) {
                     AgentIcon(agent: s.agent, runsIn: s.runsIn, size: 16)
                     cell(s.agentLabel, "agent").foregroundStyle(.secondary)
                 }
             }
-            .width(min: 90, ideal: 120).customizationID("agent")
+            .width(min: 108, ideal: 108, max: 110).customizationID("agent")
             TableColumn("Account", value: \.accountKey) { s in
                 let a = store.account(s.accountID)
                 HStack(spacing: 6) {
@@ -252,20 +254,20 @@ struct MainWindow: View {
                     cell(a?.label ?? "", "account").foregroundStyle(.secondary).help(a?.email ?? "")   // the email on hover keeps the column short
                 }
             }
-            .width(min: 80, ideal: 170).customizationID("account")
+            .width(min: 72, ideal: 72, max: 84).customizationID("account")
             TableColumn("Machine", value: \.machine) { s in cell(s.machine, "machine").foregroundStyle(.secondary) }
-                .width(min: 70, ideal: 110).customizationID("machine")
+                .width(min: 84, ideal: 84, max: 100).customizationID("machine")
             TableColumn("Folder", value: \.folder) { s in
                 cell(tildePath(s.folder), "folder", head: true)
                     .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
             }
-                .width(min: 100, ideal: 200).customizationID("folder")
-            TableColumn("Last activity", value: \.lastActivity) { s in
+                .width(min: 84, ideal: 84).customizationID("folder")
+            TableColumn("Activity", value: \.lastActivity) { s in
                 TimelineView(.periodic(from: .now, by: 20)) { _ in
                     Text(shortAge(s.lastActivity) == "now" ? "now" : "\(shortAge(s.lastActivity)) ago").foregroundStyle(.secondary)
                 }
             }
-                .width(min: 70, ideal: 80).customizationID("activity")
+                .width(min: 78, ideal: 78, max: 84).customizationID("activity")
         } rows: {
             ForEach(groups) { group in
                 Section {
@@ -287,11 +289,11 @@ struct MainWindow: View {
             } else if let s = picked.first {
                 Button("Open") { Actions.open(s) }
                 Button("Rename…") { startRenaming(.session(s)) }
-                Button("Reveal in Finder") { Actions.reveal(folder: s.folder) }
+                Button("Reveal in Finder") { Actions.reveal(folder: s.folder) }.disabled(s.folder.isEmpty)   // cloud sessions
                 if Actions.canResume(s) { Button("Resume") { Actions.resume(s, account: store.account(s.accountID)) } }
                 MarkAsButtons(session: s)
                 Menu("Move to project") {
-                    ForEach(store.data.projects) { p in
+                    ForEach(store.shownProjects) { p in
                         Button(p.name) { store.edit(s.id) { $0.projectID = p.id } }
                     }
                 }
@@ -323,7 +325,7 @@ struct MainWindow: View {
             }
         }
         Menu("Move \(picked.count) to project") {
-            ForEach(store.data.projects) { p in
+            ForEach(store.shownProjects) { p in
                 Button(p.name) { for s in picked { store.edit(s.id) { $0.projectID = p.id } } }
             }
         }
@@ -361,7 +363,7 @@ struct MainWindow: View {
                             .foregroundStyle(.secondary).frame(width: 12)
                         Text("Usage by account").capsLabel()
                         if !usageOpen, let top = highestUsage {
-                            Text("highest: \(store.title(of: top.0)) \(Int(top.1.usedPercent))% \(top.1.name.lowercased())")
+                            Text("highest: \(store.title(of: top.0)) \(top.1.percent)% \(top.1.name.lowercased())")
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     }
@@ -378,7 +380,7 @@ struct MainWindow: View {
                     .help("Read Codex's logs again and ask for your latest Claude limits. Hold or right-click for a hard refresh")
             }
             if usageOpen {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .top)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], spacing: 12) {
                     ForEach(store.usageAccounts) { UsageCard(account: $0, minHeight: 78) }
                 }
             }
@@ -430,7 +432,7 @@ struct ProjectHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: project == nil ? "tray" : "folder").foregroundStyle(Theme.secondaryText)
-            Text(project?.name ?? "Unsorted").capsLabel(size: 11, color: Theme.text)
+            Text(project?.name ?? "Unsorted").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
                 .onTapGesture(count: 2) { if let project { onRename(project) } }
                 .help("Double-click to rename")
             if hovering, let project {
@@ -505,7 +507,7 @@ struct NewSessionSheet: View {
                 TextField("Title", text: $title, prompt: Text("What it's working on"))
                 Picker("Project", selection: $projectID) {
                     Text("From the folder").tag(UUID?.none)
-                    ForEach(store.data.projects) { Text($0.name).tag(Optional($0.id)) }
+                    ForEach(store.shownProjects) { Text($0.name).tag(Optional($0.id)) }
                 }
                 TextField("Machine", text: $machine, prompt: Text(store.machineName))
                 TextField("Folder", text: $folder, prompt: Text("Path on that machine (optional)"))
@@ -526,7 +528,7 @@ struct NewSessionSheet: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 440).fixedSize(horizontal: false, vertical: true)   // grows for Track by hand, instead of scrolling
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

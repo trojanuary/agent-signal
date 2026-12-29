@@ -291,9 +291,8 @@ final class TitlesOverTimeTests: ReplayTestCase {
         XCTAssertEqual(card("f3")?.title, "Why does this fail?", "the words before the pasted log are the name")
     }
 
-    // A request typed with &amp; shows as & (entity decoding is for messages copied into Claude's envelope only).
+    // A request typed with &amp; keeps it (entity decoding is for messages copied into Claude's envelope only).
     func test_typedEntityTextIsNotDecoded() {
-        XCTExpectFailure("Known issue 73: Names stop at \"e.g.\", and typed &amp; becomes &")
         let text = "Budget for R&amp;D this year"
         let path = transcript("f4", [said(text)])
         claude("UserPromptSubmit", "f4", folder: "/w/app", more: ["transcript_path": path, "prompt": text])
@@ -301,9 +300,13 @@ final class TitlesOverTimeTests: ReplayTestCase {
         XCTAssertEqual(card("f4")?.title, text)
     }
 
+    // The same text inside a Claude project's envelope was escaped on the way in, so there it is decoded.
+    func test_entitiesInAProjectMessageAreDecoded() {
+        XCTAssertEqual(ClaudeApp.ask(in: #"<message from="human">Budget for R&amp;D this year</message>"#), "Budget for R&D this year")
+    }
+
     // "e.g." in the first sentence is not a sentence end: the name keeps the whole sentence.
     func test_abbreviationDoesNotCutTheName() {
-        XCTExpectFailure("Known issue 73: Names stop at \"e.g.\", and typed &amp; becomes &")
         let text = "Check the e.g. config for the login flow"
         let path = transcript("f5", [said(text)])
         claude("UserPromptSubmit", "f5", folder: "/w/app", more: ["transcript_path": path, "prompt": text])
