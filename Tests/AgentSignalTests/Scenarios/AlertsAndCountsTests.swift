@@ -71,12 +71,12 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Hide "Claude Code's sign-in has expired", sign in, it expires again: the alert is back.
     func test_hiddenClaudeSignInAlertComesBackTheNextTime() {
-        store.claudeSignInExpired = true
+        store.claudeSignInExpired = [Paths.claude]
         store.hideAttention(store.attention.first { $0.id == "claude sign-in" }!)
         XCTAssertEqual(store.menuBarCount(), 0)
-        store.claudeSignInExpired = false; tick()   // you ran claude, usage updates again
+        store.claudeSignInExpired = []; tick()   // you ran claude, usage updates again
         restart(); letTimePass(hours: 14 * 24)
-        store.claudeSignInExpired = true; tick()
+        store.claudeSignInExpired = [Paths.claude]; tick()
         XCTAssertEqual(alerts("claude sign-in"), 1)
     }
 
@@ -218,10 +218,10 @@ final class AlertsAndCountsTests: ReplayTestCase {
 
     // Claude Code's sign-in ran out: one alert, not "has ended" and "has expired" both.
     func test_anEndedClaudeSignInIsOneAlert() {
-        store.claudeSignInEnds = Date() + 3600; tick()
+        store.claudeSignInEnds[Paths.claude] = Date() + 3600; tick()
         XCTAssertEqual(alerts("claude sign-in"), 1)
-        store.claudeSignInEnds = Date() - 3600; tick()
-        store.claudeSignInExpired = true; tick()   // the next live check is refused
+        store.claudeSignInEnds[Paths.claude] = Date() - 3600; tick()
+        store.claudeSignInExpired = [Paths.claude]; tick()   // the next live check is refused
         XCTAssertEqual(alerts("claude sign-in"), 1)
         XCTAssertEqual(store.menuBarCount(), 1)
     }

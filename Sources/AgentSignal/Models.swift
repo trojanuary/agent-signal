@@ -269,6 +269,7 @@ struct Account: Codable, Identifiable, Hashable {
     /// each with its own limits, so each gets its own account. This is the plan in its latest reading
     /// ("plan:self_serve_business_prolite", "plan:pro"). It says whether the account is Business or
     /// Personal, and it changes when you change plans (see Store.isCodexAccount).
+    /// For Claude: who the folder was signed in to at the last look, "Business you@example.com" (see Store.followClaudeLogins).
     var workspace: String?
     /// Its place in your own order, once you have dragged a usage card. Accounts without one come after, as found.
     var order: Int?

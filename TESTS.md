@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**640 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-28.
+**671 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
 
 ## What each test checks
 
@@ -268,7 +268,7 @@ above each test tells its story.
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 0 |
 | `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 0 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
-| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 3 |
+| `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 19 | 2 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
@@ -283,11 +283,12 @@ above each test tells its story.
 | `ProjectLifeTests` | How sessions join projects: folders, repos, worktrees, names, order | 28 | 0 |
 | `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 22 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
+| `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, all four at once, signing in, switching, signing out and removing | 31 | 0 |
 | `TitlesOverTimeTests` | What a card is called over a session's life | 18 | 2 |
 
 ## Known issues
 
-11 of the 427 scenarios show something that is wrong today. Each has a line such as
+10 of the 458 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 71: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 71` to find an issue's tests.
 
@@ -295,7 +296,6 @@ until you delete that line, and from then on it guards the fix. Search for `Know
 | --- | --- | --- | --- | --- |
 | 64 | Low | An alert and its bar can differ by 1% | Store.swift | 1 |
 | 65 | Low | The 5-hour bar moves below Weekly after it was away | Store.swift usage | 1 |
-| 66 | Low | A config folder written with a slash at the end becomes a second account | Store.swift | 1 |
 | 68 | Low | Hidden and removed cards leave a blue dot | Store.swift unread | 2 |
 | 69 | Low | Reopening a session and quitting it sends a Stopped alert | Store.swift notify | 1 |
 | 71 | Low | "Until tomorrow morning" after midnight lasts 32 hours | Cards.swift | 1 |

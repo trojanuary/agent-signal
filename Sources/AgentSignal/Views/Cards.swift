@@ -519,15 +519,16 @@ struct UsageCard: View {
                     }
                 }
             }
-            if account.agent == .claude, account.configDir == Paths.home + "/.claude" {
-                if store.claudeSignInExpired {
-                    Label("Claude Code's sign-in has expired, so these numbers can't update. Hold ↻ for a hard refresh, or run claude once in Terminal and click ↻.",
+            if account.agent == .claude {
+                let limitsWait = store.claudeUsagePaused.contains(account.configDir), cloudWaits = store.claudeCloudPaused.contains(account.configDir)
+                if store.claudeSignInExpired.contains(account.configDir) {
+                    Label("Claude Code's sign-in has expired, so these numbers can't update. Hold ↻ for a hard refresh, or run \(Logins.command("claude", .claude, home: account.configDir)) once in Terminal and click ↻.",
                           systemImage: "exclamationmark.triangle")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.amber)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if store.claudeUsagePaused || store.claudeCloudPaused {
-                    let waiting = !store.claudeCloudPaused ? "Limits" : !store.claudeUsagePaused ? "Cloud sessions" : "Limits and cloud sessions"
-                    Text("\(waiting) update again the next time Claude Code runs in Terminal, or hold ↻ for a hard refresh.")
+                } else if limitsWait || cloudWaits {
+                    let waiting = !cloudWaits ? "Limits" : !limitsWait ? "Cloud sessions" : "Limits and cloud sessions"
+                    Text("\(waiting) update again the next time Claude Code runs in Terminal\(account.configDir == Paths.claude ? "" : " with this login"), or hold ↻ for a hard refresh.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -630,8 +631,9 @@ struct UsageCard: View {
 
     /// This Mac's Codex is signed in to your other workspace. A second login folder keeps both up to date, each on its own card.
     private func signInBanner(_ other: String) -> some View {
-        let folder = "~/.codex-" + (account.workspace.map(Store.isBusinessPlan) ?? account.isBusiness ? "business" : "personal")
-        let command = "mkdir -p \(folder) && CODEX_HOME=\(folder) codex login"
+        let isBusiness = account.workspace.map(Store.isBusinessPlan) ?? account.isBusiness
+        let home = Logins.newFolder(for: .codex, label: isBusiness ? "Business" : "Personal")
+        let command = "mkdir -p \(home.replacingOccurrences(of: Paths.home, with: "~")) && \(Logins.command("codex login", .codex, home: home))"
         return HStack(spacing: 8) {
             Text("Codex on this Mac is signed in to \(other), so limits and cloud sessions here can't update. To follow both, run the sign-in command in Terminal and pick this account.")
                 .fixedSize(horizontal: false, vertical: true)

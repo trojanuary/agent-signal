@@ -110,6 +110,15 @@ enum Actions {
         runInTerminal(command, folder: folder, account: account)
     }
 
+    static func canSignIn(_ agent: AgentKind) -> Bool { (agent == .claude ? Online.claudeCLI : Online.codexCLI) != nil }
+
+    /// Opens a terminal where Claude Code or Codex signs in to the account of one login folder, through your browser.
+    static func signIn(_ agent: AgentKind, home: String) {
+        guard let cli = agent == .claude ? Online.claudeCLI : Online.codexCLI else { return }
+        try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)   // Codex doesn't make it itself
+        runInTerminal(shellQuote(cli) + (agent == .claude ? " auth login" : " login"), folder: Paths.home, account: Account(agent: agent, configDir: home))
+    }
+
     /// Opens the terminal chosen in Settings and runs the command in the folder, with the
     /// account's config folder set so the right login is used.
     static func runInTerminal(_ command: String, folder: String, account: Account?) {
@@ -250,7 +259,7 @@ enum Actions {
         tty.range(of: #"\A/dev/tty[A-Za-z0-9]+\z"#, options: .regularExpression) != nil
     }
 
-    private static func shellQuote(_ s: String) -> String {
+    static func shellQuote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
