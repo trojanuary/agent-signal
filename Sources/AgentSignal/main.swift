@@ -228,16 +228,21 @@ struct MenuBarLabel: View {
 /// while it is open.
 struct PopoverHost: View {
     @State private var open = false
-    @State private var window: NSWindow?
+    @State private var watch: NSKeyValueObservation?
 
     var body: some View {
         ZStack { if open { PopoverView() } }
             .frame(width: 420, height: 680)
-            .background(WindowReader { window = $0; open = $0.isVisible })
             // SwiftUI only reports the popover appearing and disappearing the first time; its window always knows.
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
-                if let window, note.object as? NSWindow === window { open = window.isVisible }
-            }
+            .background(WindowReader { window in
+                watch = window.observe(\.isVisible, options: .initial) { window, _ in
+                    MainActor.assumeIsolated {
+                        open = window.isVisible
+                        // Draw the cards now, while the window is still opening: left for later, it shows up blank first.
+                        if open { window.contentView?.layoutSubtreeIfNeeded() }
+                    }
+                }
+            })
     }
 }
 

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import AgentSignal
 
@@ -102,6 +103,24 @@ final class HookCLITests: AgentSignalTestCase {
             XCTAssertEqual(result.code, 0, view)
             let size = (try? FileManager.default.attributesOfItem(atPath: png.path)[.size] as? Int) ?? 0
             XCTAssertGreaterThan(size, 5_000, "\(view) snapshot looks empty")
+        }
+    }
+
+    // The cards are in the popover by the time its window is up, or it shows blank first. They go when it closes.
+    @MainActor func test_C14_popoverHasItsCardsAsSoonAsItOpens() {
+        let host = NSHostingView(rootView: PopoverHost().environment(Store(live: false)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 680), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        func hasCards(_ view: NSView) -> Bool { view is NSScrollView || view.subviews.contains(where: hasCards) }
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(hasCards(host), "nothing is drawn before it opens")
+        for _ in 1...2 {
+            window.orderFrontRegardless()
+            XCTAssertTrue(hasCards(host), "blank when it opens")
+            window.orderOut(nil)
+            RunLoop.main.run(until: Date() + 0.2)
+            XCTAssertFalse(hasCards(host), "still drawn after it closed")
         }
     }
 

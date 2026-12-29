@@ -138,6 +138,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | C11 | `AgentSignal install` and `uninstall` from the command line work. | ✅ |
 | C12 | The popover and main window draw without crashing. | ✅ |
 | C13 | A Codex permission request that Codex's own reviewer answers ("Approve for me", read from the end of the session log) keeps the card Working with no alert; one you answer yourself is Needs you. | ⏳ |
+| C14 | The popover has its cards as soon as its window opens, so it never shows blank first, and drops them when it closes. | ✅ |
 
 ### opencode (`OpenCodeTests`)
 | Test | Checks | Result |
