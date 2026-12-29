@@ -42,7 +42,8 @@ enum HookInstaller {
 
     // MARK: Files
 
-    static var claudeSettings: String { Paths.home + "/.claude/settings.json" }
+    static var claudeSettings: String { claudeSettings(Paths.claude) }
+    static func claudeSettings(_ home: String) -> String { home + "/settings.json" }
     static var agyHooks: String { Paths.home + "/.gemini/config/hooks.json" }
     /// The Antigravity CLI's settings. AgentSignal only sets its documented `statusLine` there.
     static var agyCLISettings: String { Paths.home + "/.gemini/antigravity-cli/settings.json" }
@@ -100,6 +101,32 @@ enum HookInstaller {
         String(decoding: try! JSONSerialization.data(withJSONObject: [s]), as: UTF8.self).dropFirst().dropLast().description
     }
 
+    /// ~/.claude, and any ~/.claude-* folder that is signed in to an account of its own (see Logins.swift).
+    static var claudeHomes: [String] {
+        let others = claudeFolders.filter {
+            // Only looks whether the account is there: this file can be big, and the views ask often.
+            FileManager.default.contents(atPath: $0 + "/.claude.json")?.range(of: Data("\"oauthAccount\"".utf8)) != nil
+        }
+        return others.isEmpty || FileManager.default.fileExists(atPath: Paths.claude) ? [Paths.claude] + others : others
+    }
+
+    /// The ~/.claude-* folders, signed in or not.
+    private static var claudeFolders: [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: Paths.home)) ?? [])
+            .filter { $0.hasPrefix(".claude-") }.sorted().map { Paths.home + "/" + $0 }
+    }
+
+    /// Claude folders AgentSignal is connected to. A folder you signed out of keeps its hooks, so those count too.
+    private static var connectedClaudeFolders: [String] {
+        ([Paths.claude] + claudeFolders).filter { hasHook(claudeSettings($0), agent: .claude) }
+    }
+
+    /// Claude logins without our hooks while another one has them: their sessions aren't seen until you connect again.
+    static var claudeHomesNotConnected: [String] {
+        let missing = claudeHomes.filter { FileManager.default.fileExists(atPath: $0) && !hasHook(claudeSettings($0), agent: .claude) }
+        return missing.isEmpty || !isInstalled(.claude) ? [] : missing
+    }
+
     static var codexHomes: [String] {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: Paths.home)) ?? []
         return items.filter { $0 == ".codex" || $0.hasPrefix(".codex-") }
@@ -115,7 +142,7 @@ enum HookInstaller {
 
     static func isInstalled(_ agent: AgentKind) -> Bool {
         switch agent {
-        case .claude: return hasHook(claudeSettings, agent: .claude)
+        case .claude: return claudeHomes.contains { hasHook(claudeSettings($0), agent: .claude) }
         case .codex: return codexHomes.contains { hasHook(codexHooks($0), agent: .codex) }
         case .agy: return (try? readJSON(agyHooks))?["agentsignal"] != nil && ownsStatusLine(agyCLISettings, suffix: "statusline agy")
         case .opencode: return ownsPlugin
@@ -284,7 +311,7 @@ enum HookInstaller {
     static func updateHooksIfNeeded() {
         guard !runsFromTemporaryPlace else { return }
         updateClaudeHooks()
-        if statuslineInstalled, !mentionsThisApp(claudeSettings, "statusline\"") { try? installStatusline() }
+        for home in statuslineFolders where !mentionsThisApp(claudeSettings(home), "statusline\"") { try? installStatusline(in: home) }
         if ownsPlugin, (try? String(contentsOfFile: opencodePlugin, encoding: .utf8)) != opencodePluginSource { try? install(.opencode) }
         if isInstalled(.agy), !mentionsThisApp(agyHooks, "hook agy") { try? install(.agy) }
         // Codex asks you to approve changed hooks again, so only when the old ones can't run anymore: the app they run is gone.
@@ -308,15 +335,23 @@ enum HookInstaller {
 
     /// Claude Code runs new hooks without asking, so there is nothing for you to do.
     private static func updateClaudeHooks() {
-        guard isInstalled(.claude), let json = try? readJSON(claudeSettings) else { return }
-        let hooks = json["hooks"] as? [String: Any] ?? [:]
-        let command = "\(quote(executable)) hook claude"
-        let upToDate = claudeEvents.allSatisfy { event in
-            (hooks[event] as? [[String: Any]] ?? []).contains { group in
-                (group["hooks"] as? [[String: Any]] ?? []).contains { $0["command"] as? String == command }
+        for home in connectedClaudeFolders {
+            guard let json = try? readJSON(claudeSettings(home)) else { continue }
+            let hooks = json["hooks"] as? [String: Any] ?? [:]
+            let command = "\(quote(executable)) hook claude"
+            let upToDate = claudeEvents.allSatisfy { event in
+                (hooks[event] as? [[String: Any]] ?? []).contains { group in
+                    (group["hooks"] as? [[String: Any]] ?? []).contains { $0["command"] as? String == command }
+                }
             }
+            if !upToDate { try? addClaudeHooks(to: json, in: home) }
         }
-        if !upToDate { try? install(.claude) }
+    }
+
+    private static func addClaudeHooks(to settings: [String: Any], in home: String) throws {
+        var json = settings
+        json["hooks"] = addingOurs(to: json["hooks"] as? [String: Any] ?? [:], events: claudeEvents, command: "\(quote(executable)) hook claude")
+        try writeJSON(json, to: claudeSettings(home))
     }
 
     // MARK: Install / remove
@@ -325,9 +360,13 @@ enum HookInstaller {
         try requireLastingPlace()
         switch agent {
         case .claude:
-            var json = try readJSON(claudeSettings)
-            json["hooks"] = addingOurs(to: json["hooks"] as? [String: Any] ?? [:], events: claudeEvents, command: "\(quote(executable)) hook claude")
-            try writeJSON(json, to: claudeSettings)
+            // Every file is read before any is written, so a broken one leaves them all as they were.
+            let files = try claudeHomes.map { ($0, try readJSON(claudeSettings($0))) }
+            let withStatusline = statuslineInstalled
+            for (home, json) in files {
+                try addClaudeHooks(to: json, in: home)
+                if withStatusline { try installStatusline(in: home) }   // a login you added later gets it too
+            }
         case .codex:
             if codexHomes.isEmpty { throw InstallError(errorDescription: codexSignInFirst) }
             // Every file is read before any is written, so a broken one leaves them all as they were.
@@ -360,10 +399,11 @@ enum HookInstaller {
     static func uninstall(_ agent: AgentKind) throws {
         switch agent {
         case .claude:
-            guard hasHook(claudeSettings, agent: .claude) else { return }
-            var json = try readJSON(claudeSettings)
-            json["hooks"] = removingOurs(from: json["hooks"] as? [String: Any] ?? [:])
-            try writeJSON(json, to: claudeSettings)
+            for home in connectedClaudeFolders {
+                var json = try readJSON(claudeSettings(home))
+                json["hooks"] = removingOurs(from: json["hooks"] as? [String: Any] ?? [:])
+                try writeJSON(json, to: claudeSettings(home))
+            }
         case .codex:
             for home in codexHomes where FileManager.default.fileExists(atPath: codexHooks(home)) {
                 var json = try readJSON(codexHooks(home))
@@ -383,23 +423,30 @@ enum HookInstaller {
 
     // MARK: Claude status line (gives exact 5-hour and weekly limits)
 
-    static var statuslineInstalled: Bool {
-        ownsStatusLine(claudeSettings, suffix: "statusline")
+    static var statuslineInstalled: Bool { !statuslineFolders.isEmpty }
+
+    private static var statuslineFolders: [String] {
+        ([Paths.claude] + claudeFolders).filter { ownsStatusLine(claudeSettings($0), suffix: "statusline") }
     }
 
     static func installStatusline() throws {
         try requireLastingPlace()
-        var json = try readJSON(claudeSettings)
+        for home in claudeHomes { try installStatusline(in: home) }
+    }
+
+    private static func installStatusline(in home: String) throws {
+        let passthrough = Paths.statuslinePassthrough(home)
+        var json = try readJSON(claudeSettings(home))
         // Keep the user's own status line running through ours. With none (anymore), forget the one from last time.
         let old = (json["statusLine"] as? [String: Any])?["command"] as? String
         if let old, !ours(old, suffix: "statusline") {
-            try old.write(to: Paths.statuslinePassthrough, atomically: true, encoding: .utf8)
-        } else if old == nil { try? FileManager.default.removeItem(at: Paths.statuslinePassthrough) }
+            try old.write(to: passthrough, atomically: true, encoding: .utf8)
+        } else if old == nil { try? FileManager.default.removeItem(at: passthrough) }
         var line = json["statusLine"] as? [String: Any] ?? [:]
         line["type"] = "command"
         line["command"] = "\(quote(executable)) statusline"
         json["statusLine"] = line
-        try writeJSON(json, to: claudeSettings)
+        try writeJSON(json, to: claudeSettings(home))
     }
 
     // MARK: Antigravity CLI status line (gives its quota; see HookCLI.runAgyStatusline)
@@ -433,16 +480,20 @@ enum HookInstaller {
     }
 
     static func uninstallStatusline() throws {
-        var json = try readJSON(claudeSettings)
-        guard var line = json["statusLine"] as? [String: Any], ours(line["command"] as? String, suffix: "statusline") else { return }
-        if let old = try? String(contentsOf: Paths.statuslinePassthrough), !old.isEmpty {
-            line["command"] = old
-            json["statusLine"] = line
-        } else {
-            json["statusLine"] = nil
+        for home in statuslineFolders {
+            let passthrough = Paths.statuslinePassthrough(home)
+            var json = try readJSON(claudeSettings(home))
+            // Two folders can share one settings file (a link): then the first time already took it out.
+            guard var line = json["statusLine"] as? [String: Any], ours(line["command"] as? String, suffix: "statusline") else { continue }
+            if let old = try? String(contentsOf: passthrough), !old.isEmpty {
+                line["command"] = old
+                json["statusLine"] = line
+            } else {
+                json["statusLine"] = nil
+            }
+            try writeJSON(json, to: claudeSettings(home))
+            try? FileManager.default.removeItem(at: passthrough)
         }
-        try writeJSON(json, to: claudeSettings)
-        try? FileManager.default.removeItem(at: Paths.statuslinePassthrough)
     }
 
     // MARK: Helpers
@@ -535,10 +586,10 @@ enum HookInstaller {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        if (path == claudeSettings || path == agyCLISettings), let line = json["statusLine"], !(line is [String: Any]) {
+        if path.hasSuffix("/settings.json"), let line = json["statusLine"], !(line is [String: Any]) {
             throw CocoaError(.fileReadCorruptFile)
         }
-        if (path == claudeSettings || (path.hasSuffix("/hooks.json") && path != agyHooks)), let raw = json["hooks"] {
+        if ((path.hasSuffix("/settings.json") && path != agyCLISettings) || (path.hasSuffix("/hooks.json") && path != agyHooks)), let raw = json["hooks"] {
             guard let hooks = raw as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
             for (name, groups) in hooks where claudeEvents.contains(name) || codexEvents.contains(name) {
                 guard groups is [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }

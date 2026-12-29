@@ -37,6 +37,7 @@ struct SetupView: View {
                 section("Agents") {
                     ForEach(agents, id: \.agent) { agentRow($0.agent, state: $0.state) }
                 }
+                section("Accounts") { LoginsView() }
                 section("Usage") { usageRows }
                 section("Privacy") { privacyRows }
                 section("Alerts") { alertRows }
@@ -109,7 +110,7 @@ struct SetupView: View {
         }
         let fm = FileManager.default
         let found = switch agent {
-        case .claude: fm.fileExists(atPath: Paths.home + "/.claude")
+        case .claude: HookInstaller.claudeHomes.contains(where: fm.fileExists)
         case .codex: !HookInstaller.codexHomes.isEmpty || Online.codexCLI != nil
         case .agy: fm.fileExists(atPath: Paths.home + "/.gemini") || fm.fileExists(atPath: "/Applications/Antigravity.app")
         case .opencode: fm.fileExists(atPath: Paths.home + "/.config/opencode")

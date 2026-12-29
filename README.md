@@ -127,7 +127,8 @@ machine and account in the sidebar, and the usage cards underneath.
 - **Limits:** every account's 5-hour and weekly windows with reset times, a pace mark on each
   bar, and "out in 1h 20m" when you're on track to run out early.
 - **Hard refresh:** one click has Claude Code and Codex renew a login that ran out.
-- **Personal and work accounts** side by side.
+- **Personal and work accounts** side by side, also two that share an email. The setup window
+  helps you sign in to each one.
 
 No sign-up, no AgentSignal server, no analytics. Your data stays in one file on your Mac.
 
@@ -208,11 +209,11 @@ cd agentsignal
 
 An icon (a small traffic light) appears in the menu bar, and the first time, a **setup window**
 opens. It lists the agents it found on your Mac with a **Connect** button each, walks you through
-signing in to agy (Antigravity's CLI), and asks which agents may be checked for usage, with the
+signing in to agy (Antigravity's CLI), lets you add a second Claude or Codex account, and asks which agents may be checked for usage, with the
 account risk of each spelled out. Click **Start** when you're done. You can open it again from
 **Settings → Data → Show setup again**, and everything in it is also in Settings.
 
-<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to AgentSignal, 1 agent ready. Claude is ready; Codex and Antigravity are found with a Connect button each, and a How to sign in to Antigravity's CLI link; opencode is not on this Mac. Below, usage switches for Claude, Codex and Antigravity, each with what it asks and its account risk"></p>
+<p align="center"><img src="docs/images/setup-window.png" width="600" alt="The setup window: Welcome to AgentSignal, 2 agents ready. Claude and Codex are ready, Antigravity has a Connect button, and opencode is not on this Mac. Below, Accounts: Claude Personal, Claude Business with the command that starts it, Codex Business, and an Add an account button"></p>
 
 ## Set it up (5 minutes)
 

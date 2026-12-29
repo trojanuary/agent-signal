@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Everything AgentSignal sends over the network is in this file, and a test fails if networking
@@ -23,6 +24,7 @@ import Foundation
 /// - The Claude Code login is read from the macOS keychain item "Claude Code-credentials" (or
 ///   ~/.claude/.credentials.json) for each request, and never saved, logged or sent anywhere else.
 ///   It is never refreshed or changed. If it has expired, we wait until Claude Code renews it.
+///   A second login has its own folder and keychain item (see Logins.swift). Each login is asked on its own.
 /// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
 ///   `claude -p /usage`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
 ///   At most once a minute, and never on its own.
@@ -100,15 +102,20 @@ enum Online {
     /// Claude Code renews it the next time it runs. Nothing is sent with an old token.
     /// `refused` runs when Anthropic says the sign-in is no good.
     @MainActor
-    static func fetchClaudeUsage(now: Bool = false, paused: @MainActor () -> Void = {}, refused: @escaping @MainActor () -> Void = {},
+    static func fetchClaudeUsage(home: String, now: Bool = false, paused: @MainActor () -> Void = {}, refused: @escaping @MainActor () -> Void = {},
                                  done: @escaping @MainActor ([UsageWindow]) -> Void) {
-        guard tooSoon("usage", every: now ? 30 : 10 * 60) == false else { return }
-        guard let token = accessToken() else { if claudeTokenIsOld { paused() }; return }
+        guard tooSoon("usage " + home, every: now ? 30 : 10 * 60) == false else { return }
+        let token: String
+        switch claudeToken(home) {
+        case .valid(let found): token = found
+        case .old: return paused()
+        case .missing: return
+        }
         var request = URLRequest(url: claudeUsageURL, timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        get(request, name: "usage") { json, status in
+        get(request, name: "usage " + home) { json, status in
             if status == 401 { refused() }
             (json as? [String: Any]).map { Store.parseClaudeWindows($0) }.map(done)
         }
@@ -128,10 +135,15 @@ enum Online {
     /// Fetches your recent cloud sessions (the Code tab's list). Does nothing if it's too soon.
     /// `paused` runs when Claude Code's access token is old, as in fetchClaudeUsage.
     @MainActor
-    static func fetchClaudeCloudSessions(now: Bool = false, paused: @MainActor () -> Void = {}, done: @escaping @MainActor ([CloudSession]) -> Void) {
-        guard tooSoon("claudeCloud", every: now ? 30 : 2 * 60) == false else { return }
-        guard let token = accessToken() else { if claudeTokenIsOld { paused() }; return }
-        get(claudeRequest(claudeSessionsURL, token: token), name: "claudeCloud") { json, _ in
+    static func fetchClaudeCloudSessions(home: String, now: Bool = false, paused: @MainActor () -> Void = {}, done: @escaping @MainActor ([CloudSession]) -> Void) {
+        guard tooSoon("claudeCloud " + home, every: now ? 30 : 2 * 60) == false else { return }
+        let token: String
+        switch claudeToken(home) {
+        case .valid(let found): token = found
+        case .old: return paused()
+        case .missing: return
+        }
+        get(claudeRequest(claudeSessionsURL, token: token, home: home), name: "claudeCloud " + home) { json, _ in
             if let json { done(parseClaudeCloudSessions(json)) }
         }
     }
@@ -141,12 +153,13 @@ enum Online {
     /// ClaudeApp.projectSpaces). Same login, headers and limits as the list. `done` runs once per thread found.
     /// `quiet` ones have stopped: they are asked about at most every 10 minutes on its own.
     @MainActor
-    static func fetchClaudeProjectThreads(ids: [String], quiet: [String] = [], now: Bool = false, deleted: @escaping @MainActor (String) -> Void,
+    static func fetchClaudeProjectThreads(home: String, ids: [String], quiet: [String] = [], now: Bool = false, deleted: @escaping @MainActor (String) -> Void,
                                           done: @escaping @MainActor (CloudSession) -> Void) {
-        guard !(ids + quiet).isEmpty, tooSoon("claudeThreads", every: now ? 30 : 2 * 60) == false, let token = accessToken() else { return }
-        for id in ids + (quiet.isEmpty || tooSoon("quietThreads", every: now ? 30 : 10 * 60) ? [] : quiet) {
+        guard !(ids + quiet).isEmpty, tooSoon("claudeThreads " + home, every: now ? 30 : 2 * 60) == false,
+              case .valid(let token) = claudeToken(home) else { return }
+        for id in ids + (quiet.isEmpty || tooSoon("quietThreads " + home, every: now ? 30 : 10 * 60) ? [] : quiet) {
             guard let url = URL(string: claudeSessionURL + id) else { continue }
-            get(claudeRequest(url, token: token), name: "claudeThreads") { json, status in
+            get(claudeRequest(url, token: token, home: home), name: "claudeThreads " + home) { json, status in
                 if status == 404 { deleted(id) }
                 // The answer is one session, wrapped in "response_shape".
                 let item = (json as? [String: Any]).map { $0["response_shape"] ?? $0 }
@@ -162,14 +175,15 @@ enum Online {
     }
 
     /// A GET with Claude Code's login and the headers the Claude app sends for its session list.
-    private static func claudeRequest(_ url: URL, token: String) -> URLRequest {
+    private static func claudeRequest(_ url: URL, token: String, home: String) -> URLRequest {
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         request.setValue("ccr-byoc-2025-07-29", forHTTPHeaderField: "anthropic-beta")
         request.setValue("ccr", forHTTPHeaderField: "anthropic-client-feature")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let org = claudeOrganization() { request.setValue(org, forHTTPHeaderField: "x-organization-uuid") }
+        // Your Claude organization, which the sessions list asks for.
+        if let org = LocalLogin.read(agent: .claude, configDir: home).organization { request.setValue(org, forHTTPHeaderField: "x-organization-uuid") }
         return request
     }
 
@@ -502,14 +516,15 @@ enum Online {
     /// Has Claude Code renew its own login, with the command above.
     /// `done` gets what went wrong, or nil.
     @MainActor
-    static func renewClaudeLogin(done: @escaping @MainActor (String?) -> Void) {
-        guard tooSoon("renewClaude", every: 60) == false else { return done(justRenewed) }
+    static func renewClaudeLogin(home: String, done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewClaude " + home, every: 60) == false else { return done(justRenewed) }
         guard let cli = claudeCLI else { return done("Hard refresh needs Claude Code's claude command, and AgentSignal can't find it.") }
         DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: cli)
             process.arguments = renewClaude
             process.environment = environment(cli: cli)
+            process.environment?["CLAUDE_CONFIG_DIR"] = home == Paths.claude ? nil : home
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = FileHandle.nullDevice   // your limits are asked for again below
             process.standardError = FileHandle.nullDevice
@@ -518,10 +533,16 @@ enum Online {
                 process.waitUntilExit()
             }
             Task { @MainActor in
-                ["usage", "claudeCloud", "claudeThreads", "quietThreads"].forEach { lastRequest[$0] = nil }   // ask again right away
-                done(accessToken() != nil ? nil : "Claude Code couldn't renew its login. If you're online, run claude auth login in Terminal.")
+                askClaudeAgain(home: home)
+                if case .valid = claudeToken(home) { return done(nil) }
+                done("Claude Code couldn't renew its login. If you're online, run \(Logins.command("claude auth login", .claude, home: home)) in Terminal.")
             }
         }
+    }
+
+    /// This folder's login is new, so the next check needn't wait its usual minutes.
+    @MainActor static func askClaudeAgain(home: String) {
+        ["usage ", "claudeCloud ", "claudeThreads ", "quietThreads "].forEach { lastRequest[$0 + home] = nil }
     }
 
     /// Has Codex's own app server renew the login of one Codex login folder. It sends no message to a model.
@@ -534,8 +555,7 @@ enum Online {
             ["codexLimits ", "codexCloud ", "codexThreads "].forEach { lastRequest[$0 + home] = nil }   // ask again right away
             // The answer doesn't say whether it worked, but the saved token does. (An API key has none and never runs out.)
             let token = codexTokens(home: home)?["access_token"] as? String
-            let short = home.replacingOccurrences(of: Paths.home, with: "~")
-            let command = short == "~/.codex" ? "codex login" : "CODEX_HOME=\(short) codex login"
+            let command = Logins.command("codex login", .codex, home: home)
             done(token.map(isExpired) != true ? nil : "Codex couldn't renew its login. If you're online, run \(command) in Terminal.")
         }
     }
@@ -648,54 +668,55 @@ enum Online {
         return f.date(from: text)
     }
 
-    /// Your Claude organization, which the sessions list asks for (from ~/.claude.json).
-    private static func claudeOrganization() -> String? {
-        guard let raw = try? Data(contentsOf: URL(fileURLWithPath: Paths.home + "/.claude.json")),
-              let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
-        return (json["oauthAccount"] as? [String: Any])?["organizationUuid"] as? String
-    }
+    private enum ClaudeToken { case valid(String), old, missing }
 
-    /// Claude Code's access token, if it has one that hasn't expired.
-    /// With a fake home (tests), only the fake home's credentials file is read, never the keychain.
-    /// True when the last look found an access token whose few hours had run out.
-    @MainActor static var claudeTokenIsOld = false
-
-    @MainActor private static func accessToken() -> String? {
-        claudeTokenIsOld = false
-        guard let oauth = claudeOAuth(), let token = oauth["accessToken"] as? String else { return nil }
-        if let expiresMs = oauth["expiresAt"] as? Double, Date(timeIntervalSince1970: expiresMs / 1000) < Date() {
-            claudeTokenIsOld = true
-            return nil
-        }
-        return token
+    /// The access token of one Claude Code login folder. Old means that its few hours have run out.
+    private static func claudeToken(_ home: String) -> ClaudeToken {
+        guard let oauth = claudeOAuth(home), let token = oauth["accessToken"] as? String else { return .missing }
+        if let expiresMs = oauth["expiresAt"] as? Double, Date(timeIntervalSince1970: expiresMs / 1000) < Date() { return .old }
+        return .valid(token)
     }
 
     /// Why nothing can be asked with Claude Code's login right now, or nil if it can (for LiveCheck).
-    @MainActor static func claudeLoginProblem() -> String? {
-        if accessToken() != nil { return nil }
-        return claudeTokenIsOld ? "not asked: Claude Code's access token has expired. Run claude once in Terminal to renew it"
-            : "not asked: no Claude Code login found"
+    static func claudeLoginProblem(home: String) -> String? {
+        switch claudeToken(home) {
+        case .valid: nil
+        case .old: "not asked: Claude Code's access token has expired. Run claude once in Terminal to renew it"
+        case .missing: "not asked: no Claude Code login found"
+        }
     }
 
     /// When Claude Code's sign-in itself ends and `claude auth login` is needed. This is the refresh
     /// token's end, which renewing doesn't move; the short access token renews itself and doesn't count.
     /// Read from the same place as the token, on this Mac only. Nothing is sent anywhere.
-    static func claudeSignInEnds() -> Date? {
-        (claudeOAuth()?["refreshTokenExpiresAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+    static func claudeSignInEnds(home: String) -> Date? {
+        (claudeOAuth(home)?["refreshTokenExpiresAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
     }
 
-    /// Claude Code's saved sign-in (`claudeAiOauth`): the keychain, or ~/.claude/.credentials.json.
-    private static func claudeOAuth() -> [String: Any]? {
-        let raw = (Paths.homeIsFake ? nil : keychainItem()) ?? (try? Data(contentsOf: URL(fileURLWithPath: Paths.home + "/.claude/.credentials.json")))
+    /// Claude Code's saved sign-in (`claudeAiOauth`) for one login folder: the keychain, or <folder>/.credentials.json.
+    /// With a fake home (tests), only the fake home's file is read, never the keychain.
+    private static func claudeOAuth(_ home: String) -> [String: Any]? {
+        let saved = Paths.homeIsFake ? nil : keychainNames(claudeHome: home).lazy.compactMap(keychainItem).first
+        let raw = saved ?? FileManager.default.contents(atPath: home + "/.credentials.json")
         guard let raw, let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return nil }
         return json["claudeAiOauth"] as? [String: Any]
     }
 
-    /// Reads the keychain item with Apple's `security` tool. macOS asks you once to allow it.
-    private static func keychainItem() -> Data? {
+    /// ~/.claude's item has the plain name. For another folder Claude Code adds the start of a hash of
+    /// CLAUDE_CONFIG_DIR, exactly as you typed it, so with a slash at the end it is another item.
+    static func keychainNames(claudeHome home: String) -> [String] {
+        let name = "Claude Code-credentials"
+        if home == Paths.claude { return [name] }
+        return [home, home + "/"].map { folder in
+            name + "-" + SHA256.hash(data: Data(folder.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    /// Reads a keychain item with Apple's `security` tool. macOS asks you once to allow each.
+    private static func keychainItem(_ name: String) -> Data? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
+        process.arguments = ["find-generic-password", "-s", name, "-w"]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = Pipe()

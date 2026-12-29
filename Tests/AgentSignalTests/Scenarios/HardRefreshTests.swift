@@ -46,7 +46,7 @@ final class HardRefreshTests: ReplayTestCase {
 
         store.refreshUsageNow()
         pause(0.5)
-        XCTAssertTrue(store.claudeUsagePaused && store.claudeCloudPaused)
+        XCTAssertTrue(store.claudeUsagePaused == [Paths.claude] && store.claudeCloudPaused == [Paths.claude])
         XCTAssertEqual(runs, [], "↻ never runs claude")
         XCTAssertTrue(FakeServer.requests.isEmpty, "and never sends an old token")
 
@@ -54,7 +54,7 @@ final class HardRefreshTests: ReplayTestCase {
         XCTAssertTrue(store.refreshing.contains(.claude), "↻ spins while Claude Code runs")
         XCTAssertTrue(waitFor { self.claudeWeekly == 61 && self.card("cloud1") != nil }, "though ↻ was clicked seconds ago")
         XCTAssertEqual(runs, [renewal], "it signs nothing in and sends no message")
-        XCTAssertFalse(store.claudeUsagePaused || store.claudeCloudPaused, "the note on the card goes away")
+        XCTAssertTrue(store.claudeUsagePaused.isEmpty && store.claudeCloudPaused.isEmpty, "the note on the card goes away")
         XCTAssertEqual(store.hardRefreshProblems, [:])
         XCTAssertTrue(FakeServer.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer renewed" })
         expect("Fix the login page: working")
@@ -91,7 +91,7 @@ final class HardRefreshTests: ReplayTestCase {
 
         FakeServer.routes["/api/oauth/usage"] = answer
         store.hardRefresh(.claude)
-        XCTAssertTrue(waitFor { !self.store.claudeSignInExpired })
+        XCTAssertTrue(waitFor { self.store.claudeSignInExpired.isEmpty })
         XCTAssertEqual(claudeWeekly, 61)
         XCTAssertFalse(store.attention.contains { $0.id == "claude sign-in" })
     }
@@ -131,7 +131,7 @@ final class HardRefreshTests: ReplayTestCase {
         store.discoverAccounts()
         FakeServer.routes["/api/oauth/usage"] = (429, "{}")
         store.refreshUsageNow(.claude)
-        XCTAssertTrue(waitFor { Online.backoffUntil["usage"] != nil })
+        XCTAssertTrue(waitFor { Online.backoffUntil["usage " + Paths.claude] != nil })
 
         store.hardRefresh(.claude)
         XCTAssertTrue(waitFor { self.card("cloud1") != nil }, "the other checks go on")
