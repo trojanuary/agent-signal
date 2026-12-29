@@ -4,7 +4,7 @@
 
 ## Going online: exactly what it does
 
-AgentSignal works from files on your Mac. These seven checks are the **only** ones that reach a server. All
+AgentSignal works from files on your Mac. These eight checks are the **only** ones that reach a server. All
 but **Codex cloud sessions** are on by default, and each one has a switch in **Settings**. None of them runs, and no
 login is read, until you click **Start** in the setup window, so the choices you make there count
 from the first request:
@@ -14,6 +14,7 @@ from the first request:
 | Claude limits | **Live Claude usage** | every 10 min | `GET https://api.anthropic.com/api/oauth/usage`, the request Claude Code's own `/usage` makes |
 | Claude cloud sessions | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions`, the list the Claude app's Code tab shows |
 | Claude project threads | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/sessions/<id>` for each of your 30 newest project threads that is still going (the list above leaves them out). The ids come from the Claude app's own file on your Mac |
+| Claude projects | **Cloud sessions** | every 2 min | `GET https://api.anthropic.com/v1/code/channels`, the list of your projects, then `…/channels/<id>/timeline` for each one that was busy in the last day or still has a card going, to find threads that never got a folder on your Mac. The second answer also contains the threads' messages: AgentSignal only takes ids, titles, statuses, times and the one-line note on where a thread stands, and drops the rest |
 | Codex limits | **Live Codex usage** | every 10 min | Starts Codex's own `codex app-server` and asks for the rate limits, the way the Codex app does |
 | Codex cloud tasks | **Cloud sessions** | every 2 min | Runs Codex's own `codex cloud list --json` for each Codex login folder. Codex 0.175 removed that command, so with a current Codex this finds nothing |
 | Codex cloud sessions | **Codex cloud sessions**, off by default | every 2 min | `GET https://codex-cloud-backend.chatgpt.com/v1/threads`, then for each running session a connection of up to 3 seconds to `…/ThreadService/Attach` on the same server, to hear whether it's waiting for you. See [below](#codex-cloud-sessions) |

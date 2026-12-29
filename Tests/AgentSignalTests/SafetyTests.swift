@@ -45,6 +45,8 @@ final class SafetyTests: AgentSignalTestCase {
             .map { String(text[Range($0.range(at: 1), in: text)!]) }
         XCTAssertEqual(Set(found), ["https://api.anthropic.com/api/oauth/usage", "https://api.anthropic.com/v1/code/sessions?limit=50",
                                     "https://api.anthropic.com/v1/code/sessions/",
+                                    "https://api.anthropic.com/v1/code/channels?scope=joined&limit=200",
+                                    "https://api.anthropic.com/v1/code/channels/",
                                     "https://api.github.com/repos/trojanuary/agent-signal/releases/latest",
                                     "https://codex-cloud-backend.chatgpt.com/v1/threads?limit=100",
                                     "https://codex-cloud-backend.chatgpt.com/oaiproto.codex_app_server_backend.ThreadService/Attach",

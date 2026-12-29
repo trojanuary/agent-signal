@@ -1143,6 +1143,7 @@ final class Store {
             }
         }
         fetchProjectThreads(now: now)
+        fetchClaudeProjects(now: now)
         for home in codexHomesInUse {
             let done: @MainActor ([Online.CloudSession]?, Bool) -> Void = { [weak self] tasks, signInNeeded in
                 guard let self else { return }
@@ -1214,6 +1215,12 @@ final class Store {
     func syncProjectThread(_ c: Online.CloudSession, folder: String, home: String = Paths.claude) {
         let claudes = data.accounts.filter { $0.agent == .claude }
         let account = claudes.first { $0.configDir == home } ?? claudes.first
+        // It was found through its project, and has since been given a folder here: from now on it is followed this way.
+        if !data.sessions.contains(where: { $0.id == c.id }),
+           let i = data.sessions.firstIndex(where: { $0.claudeProjectID != nil && ClaudeApp.bridgeTail($0.id) == ClaudeApp.bridgeTail(c.id) }) {
+            data.sessions[i].id = c.id
+            data.sessions[i].claudeProjectID = nil
+        }
         if let i = data.sessions.firstIndex(where: { $0.id == c.id }) {
             // The grey card carried this thread's id: it becomes the thread's own card, without the grey card's note.
             var s = data.sessions[i]
@@ -1243,6 +1250,76 @@ final class Store {
         }
         cloudSeen.insert(c.id)
         save()
+    }
+
+    /// The other Claude project threads: ones that never got a folder on this Mac, so nothing here names them.
+    /// They come from the list of your projects and each project's list of threads (see Online.fetchClaudeProjects).
+    func fetchClaudeProjects(now: Bool = false) {
+        let going = Set(data.sessions.filter { $0.status != .stopped }.compactMap(\.claudeProjectID))
+        for home in claudeHomes {
+            Online.fetchClaudeProjects(home: home, following: going, now: now) { [weak self] projects in
+                // A project you archived or deleted is no longer listed: its threads are over.
+                let ids = Set(projects.map(\.id))
+                self?.stopProjectThreads(home: home) { !ids.contains($0.claudeProjectID!) }
+            } threads: { [weak self] project, threads, all in
+                self?.syncProject(project, threads: threads, all: all, home: home)
+            }
+        }
+    }
+
+    private func stopProjectThreads(home: String, where gone: (Session) -> Bool) {
+        for i in data.sessions.indices where data.sessions[i].claudeProjectID != nil && data.sessions[i].status != .stopped
+            && (account(data.sessions[i].accountID)?.configDir ?? home) == home && gone(data.sessions[i]) {
+            changeStatus(at: i, .stopped, notify: false)
+        }
+        save()
+    }
+
+    /// Adds or updates the cards of one Claude project's threads. `all` says these are all of its threads.
+    func syncProject(_ project: Online.ClaudeProject, threads: [Online.CloudSession], all: Bool = true, home: String = Paths.claude) {
+        let tail = ClaudeApp.bridgeTail
+        let account = accountFor(agent: .claude, configDir: home)
+        let bridges = Set(data.sessions.compactMap(\.bridgeID))   // running on this Mac: it has its own card
+        let withFolder = Set(projectThreadIDs.map(tail))           // asked for one by one (see fetchProjectThreads)
+        for c in threads where !bridges.contains(tail(c.id)) && !withFolder.contains(tail(c.id)) {
+            if let i = data.sessions.firstIndex(where: { $0.runsIn == .cloud && tail($0.id) == tail(c.id) }) {
+                var s = data.sessions[i]
+                s.claudeProjectID = project.id
+                if !c.title.isEmpty, s.renamed != true { s.title = c.title }
+                follow(&s, status: c.status, report: c.report, lastActivity: c.lastActivity)
+                if !c.report.isEmpty { s.lastReport = c.report }
+                data.sessions[i] = s
+            } else {
+                // Like the cloud list: only what was busy in the last day gets a new card.
+                guard c.status != .stopped, Date().timeIntervalSince(c.lastActivity) < 24 * 3600,
+                      !["cse_", "session_"].contains(where: { wasRemoved($0 + tail(c.id)) }) else { continue }
+                var s = Session(id: c.id, agent: .claude, accountID: account.id, machine: c.remoteControl ? "Another computer" : "Cloud",
+                                folder: project.name, title: c.title.isEmpty ? project.name : c.title, runsIn: .cloud, started: c.created)
+                s.claudeProjectID = project.id
+                s.projectID = projectFor(project, threads: threads).id
+                s.lastActivity = c.lastActivity
+                if !c.report.isEmpty { s.lastReport = c.report }
+                setStatus(&s, c.status, at: c.lastActivity)
+                data.sessions.append(s)
+                showProject(of: s)
+            }
+            cloudSeen.insert(c.id)
+        }
+        if all {
+            let ids = Set(threads.map { tail($0.id) })
+            stopProjectThreads(home: home) { $0.claudeProjectID == project.id && !ids.contains(tail($0.id)) }
+        }
+        save()
+    }
+
+    /// The project here for a Claude project: the one with its name, else the one that already holds other
+    /// threads of it (you renamed it, or it is named after their folder), else a new one.
+    private func projectFor(_ claude: Online.ClaudeProject, threads: [Online.CloudSession]) -> Project {
+        if let named = projectNamed(claude.name) { return named }
+        let ids = Set(threads.map { ClaudeApp.bridgeTail($0.id) })
+        let sibling = data.sessions.filter { $0.claudeProjectID == claude.id || ids.contains($0.bridgeID ?? ClaudeApp.bridgeTail($0.id)) }
+            .sorted { $0.lastActivity > $1.lastActivity }.lazy.compactMap { self.project($0.projectID) }.first { $0.name != "Unsorted" }
+        return sibling ?? newProject(named: claude.name)
     }
 
     /// The ids each login's cloud list held last, by login folder.
@@ -1302,7 +1379,7 @@ final class Store {
         let listedSince = list.count >= pageSize ? list.map(\.lastActivity).min()! : .distantPast
         for i in data.sessions.indices where data.sessions[i].agent == agent && data.sessions[i].runsIn == .cloud
             && data.sessions[i].status != .stopped && data.sessions[i].status != .untracked && !ids.contains(data.sessions[i].id)
-            && !projectThreadIDs.contains(data.sessions[i].id) && data.sessions[i].lastActivity >= listedSince
+            && !projectThreadIDs.contains(data.sessions[i].id) && data.sessions[i].claudeProjectID == nil && data.sessions[i].lastActivity >= listedSince
             && !(data.sessions[i].status == .finished && data.sessions[i].dismissed != nil)   // you marked it finished: it stays that
             && (self.account(data.sessions[i].accountID)?.configDir ?? home) == home   // each login has its own list
             && !onAnotherList(data.sessions[i].id) {

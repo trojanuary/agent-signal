@@ -207,6 +207,7 @@ the real Codex CLI.
 | L15 | Once Claude Code renews its token, cloud sessions are asked for again and the note on the card goes away. | ⏳ |
 | L03 | Claude cloud sessions: the organization comes from `~/.claude.json`, the session shows on Cloud in a project named after its repo, and it stops when it leaves the list. | ✅ |
 | L11 | Claude project threads, which the cloud list leaves out, are asked for one by one by the id the Claude app keeps: each gets a card with its title and status under its project, the gray card is hidden, and leaving the list doesn't stop it. | ⏳ |
+| L16 | Claude project threads that never got a folder on this Mac come from the list of your projects: each gets one card with its title and status under its project, is followed, and stops once it is resolved, deleted or its project archived. Messages in the answer are never kept. | ⏳ |
 | L12 | Before the setup window's Start, no request is sent and no sign-in is read, even with a valid login. | ✅ |
 | L04 | A "too many requests" answer makes that check wait an hour, even if you click refresh. | ✅ |
 | L05 | Live Codex usage through the fake `codex app-server`: windows, plan "Business Prolite", Business label. It skips the notices sent before the answer. | ✅ |
@@ -269,6 +270,7 @@ above each test tells its story.
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 0 |
 | `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 0 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
+| `ClaudeProjectsTests` | Claude projects: threads with no folder on this Mac | 8 | 0 |
 | `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 20 | 1 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
@@ -289,7 +291,7 @@ above each test tells its story.
 
 ## Known issues
 
-6 of the 467 scenarios show something that is wrong today. Each has a line such as
+6 of the 475 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 68: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 68` to find an issue's tests.
 
