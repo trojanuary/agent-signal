@@ -219,6 +219,8 @@ each status. **Click a card** to list its sessions under it, and click a session
   only their names on your Mac, so AgentSignal can't tell whether they're working. Sessions such a
   project starts on your Mac, in a folder with the same name, join its card. The first time, only
   your five newest are added; after that each new one is. One you hide or remove stays gone.
+- **Threads of a Claude app project** that run in the cloud get their own cards while **Cloud sessions** is on,
+  under the project of the same name, or the one that already holds the project's other threads.
 - Cloud sessions join the project whose name matches their repository.
 
 ## Usage

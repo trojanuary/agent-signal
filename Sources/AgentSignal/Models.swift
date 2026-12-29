@@ -167,6 +167,8 @@ struct Session: Codable, Identifiable, Hashable {
     /// Its Remote Control copy in Anthropic's session list, without the prefix (cse_X and session_X are
     /// the same session), so that copy isn't shown as a second card.
     var bridgeID: String?
+    /// The Claude project (chan_…) whose list of threads this cloud card comes from (see Store.syncProject).
+    var claudeProjectID: String?
     /// The Claude app's own id for this session (local_…). It stays when the Claude Code id behind it changes.
     var appRecordID: String?
     var runsIn: RunsIn = .other

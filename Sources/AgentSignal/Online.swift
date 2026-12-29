@@ -10,6 +10,8 @@ import Foundation
 ///     GET https://api.anthropic.com/api/oauth/usage    Claude limits (what Claude Code's /usage asks)
 ///     GET https://api.anthropic.com/v1/code/sessions   Claude cloud sessions (what the Claude app's Code tab lists)
 ///     GET https://api.anthropic.com/v1/code/sessions/<id>   one Claude project thread, which that list leaves out
+///     GET https://api.anthropic.com/v1/code/channels        your Claude projects, and
+///     GET https://api.anthropic.com/v1/code/channels/<id>/timeline   the threads of one that was busy in the last day
 ///     GET https://api.github.com/repos/trojanuary/agent-signal/releases/latest   is there a newer AgentSignal?
 ///                                                      (and that release's DMG, when you click the update badge)
 ///     codex app-server  (account/rateLimits/read)      Codex limits, asked through Codex's own
@@ -42,6 +44,8 @@ enum Online {
     static let claudeUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     static let claudeSessionsURL = URL(string: "https://api.anthropic.com/v1/code/sessions?limit=50")!
     static let claudeSessionURL = "https://api.anthropic.com/v1/code/sessions/"
+    static let claudeProjectsURL = URL(string: "https://api.anthropic.com/v1/code/channels?scope=joined&limit=200")!
+    static let claudeProjectURL = "https://api.anthropic.com/v1/code/channels/"
 
     /// Where a cloud session opens: its web page, or the Codex app.
     static func webPage(of session: Session) -> URL? {
@@ -165,11 +169,85 @@ enum Online {
                 let item = (json as? [String: Any]).map { $0["response_shape"] ?? $0 }
                 guard let item, var thread = parseClaudeCloudSessions([item]).first else { return }
                 thread.id = id   // as the Claude app names it, whichever prefix the answer uses
-                let summary = (item as? [String: Any])?["post_turn_summary"] as? [String: Any] ?? [:]
-                // The Claude app's own records call it status_detail; other answers use needs_action / recent_action.
-                let report = ["status_detail", "needs_action", "recent_action"].lazy.compactMap { summary[$0] as? String }.first { !$0.isEmpty } ?? ""
-                thread.report = report.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""   // first line only
+                thread.report = report(in: (item as? [String: Any])?["post_turn_summary"])
                 done(thread)
+            }
+        }
+    }
+
+    /// The first line of Anthropic's note on where a session stands. "" if there is none.
+    private static func report(in summary: Any?) -> String {
+        let summary = summary as? [String: Any] ?? [:]
+        // The Claude app's own records call it status_detail; other answers use needs_action / recent_action.
+        let report = ["status_detail", "needs_action", "recent_action"].lazy.compactMap { summary[$0] as? String }.first { !$0.isEmpty } ?? ""
+        return report.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    }
+
+    // MARK: Claude projects
+
+    struct ClaudeProject: Equatable {
+        var id, name: String
+        var lastActivity: Date
+    }
+
+    /// Lists your Claude projects as the Claude app does, then the threads of each one that was busy in the
+    /// last day or is in `following`. This finds the threads that never got a folder on this Mac.
+    /// `projects` gets the whole list (it isn't called when there may be more), and `threads` one project's
+    /// threads and whether those are all of them. The answers also hold messages of the threads: they are never read.
+    @MainActor
+    static func fetchClaudeProjects(home: String, following: Set<String>, now: Bool = false,
+                                    projects: @escaping @MainActor ([ClaudeProject]) -> Void,
+                                    threads: @escaping @MainActor (ClaudeProject, [CloudSession], _ all: Bool) -> Void) {
+        let name = "claudeProjects " + home
+        guard tooSoon(name, every: now ? 30 : 2 * 60) == false, case .valid(let token) = claudeToken(home) else { return }
+        var list = claudeRequest(claudeProjectsURL, token: token, home: home)
+        list.setValue("1", forHTTPHeaderField: "x-hearth-list-no-provision")   // only list: don't set anything up for the account
+        get(list, name: name) { json, _ in
+            guard let json else { return }
+            let found = parseClaudeProjects(json)
+            if isWhole(json) { projects(found) }
+            for project in found where following.contains(project.id) || Date().timeIntervalSince(project.lastActivity) < 24 * 3600 {
+                let path = project.id + "/timeline?limit=200&bound_only=true&omit_display_fields=true&include_bound_session_rows=true"
+                guard let url = URL(string: claudeProjectURL + path) else { continue }
+                get(claudeRequest(url, token: token, home: home), name: name) { json, _ in
+                    if let json { threads(project, parseClaudeProjectThreads(json), isWhole(json)) }
+                }
+            }
+        }
+    }
+
+    /// Whether an answer is the whole list, not its first page.
+    private static func isWhole(_ json: Any) -> Bool {
+        ((json as? [String: Any])?["next_cursor"] as? String ?? "").isEmpty
+    }
+
+    /// Your projects. Archived ones are left out.
+    static func parseClaudeProjects(_ json: Any) -> [ClaudeProject] {
+        let items = (json as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return items.compactMap { item in
+            guard let id = item["id"] as? String, id.hasPrefix("chan_"), let name = item["name"] as? String, !name.isEmpty,
+                  !(item["archived_at"] is String) else { return nil }
+            return ClaudeProject(id: id, name: name, lastActivity: date(item["last_activity_at"]) ?? .distantPast)
+        }
+    }
+
+    /// The threads in a project's answer. Each has the same row as in the cloud session list, except one that runs
+    /// on a computer (Remote Control): that has only a title and a status. One you resolved counts as stopped, unless it works on.
+    static func parseClaudeProjectThreads(_ json: Any, now: Date = Date()) -> [CloudSession] {
+        let items = (json as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return items.flatMap { item in
+            (item["bound_sessions"] as? [[String: Any]] ?? []).compactMap { bound -> CloudSession? in
+                var row = bound["session"] as? [String: Any] ?? bound
+                if bound["session"] == nil || bound["session"] is NSNull {
+                    row["connection_status"] = bound["device_state"]
+                    row["last_event_at"] = item["last_reply_at"] as? String ?? item["created_at"]
+                }
+                guard var thread = parseClaudeCloudSessions([row], now: now).first else { return nil }
+                if thread.title.isEmpty { thread.title = bound["title"] as? String ?? "" }
+                thread.remoteControl = bound["device_route"] as? String == "remote_control"
+                thread.report = report(in: (row["external_metadata"] as? [String: Any])?["post_turn_summary"])
+                if item["resolved_at"] is String, thread.status != .working { thread.status = .stopped }
+                return thread
             }
         }
     }
@@ -542,7 +620,7 @@ enum Online {
 
     /// This folder's login is new, so the next check needn't wait its usual minutes.
     @MainActor static func askClaudeAgain(home: String) {
-        ["usage ", "claudeCloud ", "claudeThreads ", "quietThreads "].forEach { lastRequest[$0 + home] = nil }
+        ["usage ", "claudeCloud ", "claudeThreads ", "quietThreads ", "claudeProjects "].forEach { lastRequest[$0 + home] = nil }
     }
 
     /// Has Codex's own app server renew the login of one Codex login folder. It sends no message to a model.

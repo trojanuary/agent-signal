@@ -28,6 +28,11 @@ enum LiveCheck {
                     finish(true, "\(sessions.count) sessions")
                 }
             }
+            wait("Claude projects, \(name)") { finish in
+                Online.fetchClaudeProjects(home: home, following: [], now: true) { projects in
+                    finish(true, "\(projects.count) projects")
+                } threads: { _, _, _ in }
+            }
         }
         let appSessions = ClaudeApp.recentSessions(hours: 24 * 7)
         report("Claude app records (last 7 days)", true, "\(appSessions.count) sessions read")
