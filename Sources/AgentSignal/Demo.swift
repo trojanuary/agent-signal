@@ -32,6 +32,7 @@ enum Demo {
             store.data.sessions[i].runsIn = .terminal
             store.data.sessions[i].tty = tty
             store.data.sessions[i].status = .needsYou
+            store.data.sessions[i].statusSince = Date()   // asked last, so it is listed under the one with Allow and Deny
             store.data.sessions[i].requests = [.init(text: "Delete the 3 pages nothing links to?")]
         }
         store.demoDetail = env["AGENTSIGNAL_DEMO_DETAIL"]
