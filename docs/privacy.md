@@ -4,7 +4,7 @@
 
 ## Going online: exactly what it does
 
-Everything above is local. These seven checks are the **only** ones that reach a server. All
+AgentSignal works from files on your Mac. These seven checks are the **only** ones that reach a server. All
 but **Codex cloud sessions** are on by default, and each one has a switch in **Settings**. None of them runs, and no
 login is read, until you click **Start** in the setup window, so the choices you make there count
 from the first request:
@@ -108,7 +108,7 @@ file is backed up once as `<file>.agentsignal-backup`.
 | Antigravity CLI | `~/.gemini/antigravity-cli/settings.json` | Sets `statusLine` to AgentSignal (your own command keeps running through it) |
 | Claude app | nothing | Its session records are only read |
 
-Your own hooks and settings in those files are left alone. AgentSignal recognises its own entries
+Your own hooks and settings in those files are left alone. AgentSignal recognizes its own entries
 by their exact command (the path to `AgentSignal` followed by `hook <agent>` or `statusline`). If a
 settings file isn't valid JSON, Install stops and leaves it as it is instead of overwriting it.
 

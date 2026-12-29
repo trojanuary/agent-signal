@@ -13,7 +13,7 @@ A tour of everything in the app. New here? Start with the [README](../README.md)
 | **Session** | One conversation with an agent. Starting Claude Code three times gives three sessions. |
 | **Needs you** | The agent is waiting for a permission ("Allow Bash: npm test?") or an answer. |
 | **Attention** | The list at the top of the popover of things that aren't sessions but need you: a nearly used-up limit, an expired login, hooks not set up. |
-| **Untracked** | A grey card for something AgentSignal knows exists but can't see the status of, such as a Claude app project that runs in the cloud. |
+| **Untracked** | A gray card for something AgentSignal knows exists but can't see the status of, such as a Claude app project that runs in the cloud. |
 | **5-hour / Weekly limit** | The usage windows of a Claude or Codex subscription. Each resets at its own time. **Weekly Fable** is a weekly limit for one Claude model (Fable). |
 | **Status line** | The line Claude Code and the agy CLI show under the prompt. AgentSignal can read your limits from it. |
 | **Remote Control** | A Claude Code feature that lets you drive a session on your Mac from claude.ai or the phone app. |
@@ -43,6 +43,31 @@ The window also has the **Show agent usage?** switches
 (one per agent, each with its risk), cloud sessions, the Claude status line, a short privacy
 summary, notifications and launch at login. **Start** opens the main window. Open it again any time
 from **Settings → Data → Show setup again**.
+
+<p align="center"><img src="images/setup-window.png" width="600" alt="The setup window: the agents it found with a Connect button where needed, and your Claude and Codex accounts with an Add an account button"></p>
+
+### Connecting agents by hand
+
+The setup window does all of this for you. You can also do it in **Settings** (the gear in the popover):
+
+<p align="center"><img src="images/settings.png" width="420" alt="Settings: an Install button for each agent"></p>
+
+1. **Click Install next to each agent you use.** This adds a hook that tells AgentSignal what the agent is doing.
+   It backs up the file first, and **Remove** undoes it. [Exactly which files change](privacy.md#what-it-changes-on-your-mac).
+2. **For Codex, click Trust hooks.** Codex's own app server then trusts AgentSignal's hooks, and only those. You
+   can also do it in Codex, under **Settings → Hooks** (**Trust all** approves every hook in the list) or with
+   `/hooks` in the CLI. Start a new Codex chat afterward. Codex asks again for each login folder and after each
+   reinstall; until then AgentSignal shows "not approved yet".
+3. **If you like, get Claude usage from the status line.** Click **Install** on "Claude usage from Claude Code's
+   status line". If you have your own status line, it keeps working.
+
+Sessions that were already open show up after their next prompt.
+
+Or do it from the command line:
+
+```bash
+/Applications/AgentSignal.app/Contents/MacOS/AgentSignal install claude codex opencode agy statusline
+```
 
 ## Light or dark
 
@@ -93,7 +118,7 @@ Click the icon to open the popover. This is where you'll spend most of your time
 
 <p align="center"><img src="images/popover-agents.png" width="285" alt="The popover in Agents mode"></p>
 
-A card has three lines: the session's **name**, a small grey line with **where it stands or what
+A card has three lines: the session's **name**, a small gray line with **where it stands or what
 you last asked**, and where it runs. Point at a card for its buttons, including a **pencil** to
 rename it.
 
@@ -118,7 +143,7 @@ From top to bottom:
    - Click the **ATTENTION** header to fold the list away.
 5. **Session cards**, grouped by status. Click a group's header (NEEDS YOU, WORKING, FINISHED, STOPPED, UNTRACKED) to fold it;
    folded, it shows how many cards it hides, and AgentSignal remembers it. **UNTRACKED** holds your
-   Claude app projects in grey: they run in the cloud, where AgentSignal can't see their status.
+   Claude app projects in gray: they run in the cloud, where AgentSignal can't see their status.
    Each card shows:
    - the **agent icon**, with a small badge for the account: a green person for Personal, a purple
      briefcase for Business;
@@ -190,7 +215,7 @@ each status. **Click a card** to list its sessions under it, and click a session
 - Chats in a **Codex app project** go into an AgentSignal project with the same name. Codex chats
   started without a project go into one **Codex chats** project.
 - **Claude app projects** (the projects you start in the Claude app, which run in the cloud)
-  also get a card, with one grey Claude session marked **Untracked** (☁︎). The Claude app keeps
+  also get a card, with one gray Claude session marked **Untracked** (☁︎). The Claude app keeps
   only their names on your Mac, so AgentSignal can't tell whether they're working. Sessions such a
   project starts on your Mac, in a folder with the same name, join its card. The first time, only
   your five newest are added; after that each new one is. One you hide or remove stays gone.
@@ -337,6 +362,8 @@ developer, puts it in place of the old one and reopens. Your agents keep running
 If that doesn't work, the badge changes to **Download update** and opens the download page instead; hover
 over it to see why. **Settings → Updates** shows your version, checks right away, or turns the checks off.
 
+Version 0.2.0 and older don't have the badge, so download the new version once by hand.
+
 ## Starting and tracking sessions
 
 **+ New** offers a new session, a new project or a new account. The **New session** sheet has
@@ -345,8 +372,8 @@ two tabs:
 - **Start it here:** opens a terminal in a folder you pick and starts the agent you pick, with the
   account you pick. Choose Terminal or Ghostty in Settings.
 - **Track a session by hand:** for anything AgentSignal can't see by itself, such as an agent on
-  another computer over SSH or Parsec. Give it a title, project, machine, folder and status. Agent
-  Deck never changes it on its own; you set its status from its details.
+  another computer over SSH or Parsec. Give it a title, project, machine, folder and status. AgentSignal
+  never changes it on its own; you set its status from its details.
 
 <p align="center"><img src="images/new-session.png" width="525" alt="The New session sheet, on its Track by hand tab"></p>
 
