@@ -23,11 +23,11 @@ final class CardClickTests: AgentSignalTestCase {
             store.data.sessions = [session]
             openedDetails = false
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 70 - y), modifierFlags: [],
+                window.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [],
                                                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
-                RunLoop.main.run(until: Date() + 0.03)
             }
+            RunLoop.main.run(until: Date() + 0.3)   // a click reaches the button a moment later
             return store.data.sessions[0].status
         }
 
