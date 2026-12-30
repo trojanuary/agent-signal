@@ -13,6 +13,8 @@ final class CardClickTests: AgentSignalTestCase {
         let card = SessionCard(session: session, onSelect: { _ in openedDetails = true }, hovering: true)
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 404, height: 70), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.alphaValue = 0   // invisible, so running the tests puts nothing on your screen
+        window.ignoresMouseEvents = true   // your own clicks go to what's behind it
         window.contentView = NSHostingView(rootView: card.environment(store))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
