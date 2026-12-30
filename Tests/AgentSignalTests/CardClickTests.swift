@@ -13,6 +13,8 @@ final class CardClickTests: AgentSignalTestCase {
         let card = SessionCard(session: session, onSelect: { _ in openedDetails = true }, hovering: true)
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 404, height: 70), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.alphaValue = 0   // invisible, so running the tests puts nothing on your screen
+        window.ignoresMouseEvents = true   // your own clicks go to what's behind it
         window.contentView = NSHostingView(rootView: card.environment(store))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
@@ -35,10 +37,17 @@ final class CardClickTests: AgentSignalTestCase {
             XCTAssertEqual(click(x, y), .finished, "click at \(x), \(y)")
             XCTAssertFalse(openedDetails, "click at \(x), \(y)")
         }
-        for (x, y) in [(320.0, 16.0), (309, 26)] {   // between ✓ and ■, and just below ✓
-            XCTAssertEqual(click(x, y), .needsYou, "click at \(x), \(y)")
-            XCTAssertFalse(openedDetails, "click at \(x), \(y)")
+        XCTAssertEqual(click(309, 26), .needsYou, "click just below ✓")
+        XCTAssertFalse(openedDetails, "click just below ✓")
+
+        // The gap between ✓ and ■ is a few points wide, and not in the same place on every Mac. So click from one to the other.
+        var gapFound = false
+        for x in 316...326 {
+            if click(Double(x), 16) == .needsYou { gapFound = true }
+            XCTAssertFalse(openedDetails, "click at \(x), 16")
         }
+        XCTAssertTrue(gapFound, "no click landed between ✓ and ■")
+
         _ = click(150, 35)
         XCTAssertTrue(openedDetails, "the rest of the card still opens the details")
     }

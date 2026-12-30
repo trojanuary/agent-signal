@@ -111,6 +111,8 @@ final class HookCLITests: AgentSignalTestCase {
         let host = NSHostingView(rootView: PopoverHost().environment(Store(live: false)))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 680), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.alphaValue = 0   // invisible, so running the tests puts nothing on your screen
+        window.ignoresMouseEvents = true   // your own clicks go to what's behind it
         window.contentView = host
         func hasCards(_ view: NSView) -> Bool { view is NSScrollView || view.subviews.contains(where: hasCards) }
         host.layoutSubtreeIfNeeded()
