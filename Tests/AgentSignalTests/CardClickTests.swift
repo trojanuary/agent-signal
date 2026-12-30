@@ -35,7 +35,7 @@ final class CardClickTests: AgentSignalTestCase {
             XCTAssertEqual(click(x, y), .finished, "click at \(x), \(y)")
             XCTAssertFalse(openedDetails, "click at \(x), \(y)")
         }
-        for (x, y) in [(320.0, 16.0), (309, 26)] {   // between ✓ and ■, and just below ✓
+        for (x, y) in [(322.0, 16.0), (309, 26)] {   // between ✓ and ■, and just below ✓
             XCTAssertEqual(click(x, y), .needsYou, "click at \(x), \(y)")
             XCTAssertFalse(openedDetails, "click at \(x), \(y)")
         }
