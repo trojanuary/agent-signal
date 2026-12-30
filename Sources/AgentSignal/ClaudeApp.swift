@@ -381,7 +381,7 @@ enum ClaudeApp {
         var s = text
         if let end = s.range(of: #"(?i)(?<!\b(?:e\.g|i\.e|vs))[.?!](\s|$)"#, options: .regularExpression), s.distance(from: s.startIndex, to: end.lowerBound) >= 12 {
             s = String(s[...end.lowerBound])
-            if s.hasSuffix(".") { s.removeLast() }
+            while s.hasSuffix(".") { s.removeLast() }
         }
         guard s.count > 60 else { return s }
         let cut = s.prefix(60)

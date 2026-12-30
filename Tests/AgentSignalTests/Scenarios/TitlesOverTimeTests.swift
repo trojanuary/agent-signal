@@ -204,6 +204,12 @@ final class TitlesOverTimeTests: ReplayTestCase {
         XCTAssertEqual(card("p1")?.title, "where did my Codex session go?")
     }
 
+    // Dots at the end of the sentence aren't part of the name.
+    func test_dotsAtTheEndAreLeftOut() {
+        projectThread([said(note), yours("check the claude code... it is slow")])
+        XCTAssertEqual(card("p1")?.title, "check the claude code")
+    }
+
     // Only "?" or a picture from you: the instructions say more.
     func test_aMessageThatSaysTooLittleLeavesTheInstructions() {
         projectThread([said(note), yours("?"), yours("")])

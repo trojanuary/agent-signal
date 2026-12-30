@@ -288,11 +288,11 @@ above each test tells its story.
 | `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 23 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
 | `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, all four at once, signing in, switching, signing out and removing | 31 | 0 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 26 | 0 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 27 | 0 |
 
 ## Known issues
 
-6 of the 480 scenarios show something that is wrong today. Each has a line such as
+6 of the 481 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 68: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 68` to find an issue's tests.
 
