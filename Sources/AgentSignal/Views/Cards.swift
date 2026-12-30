@@ -7,7 +7,7 @@ struct SessionCard: View {
     var selected = false
     var unread = false   // changed since you last opened the popover: a blue dot, like unread mail
     let onSelect: (Session) -> Void
-    @State private var hovering = false
+    @State var hovering = false   // not private, so a test can show the buttons
     @State private var confirmRemove = false   // the trash was clicked: its buttons ask Remove or Cancel
     @State private var renaming = false
     @State private var newName = ""
@@ -140,8 +140,10 @@ struct SessionCard: View {
         pill(openTitle, help: "Open where it runs") { Actions.open(session) }
     }
 
-    @ViewBuilder private var hoverButtons: some View {
-        if confirmRemove { removeButtons } else { actionButtons }
+    /// A click that just misses a button does nothing, instead of opening the card's details.
+    private var hoverButtons: some View {
+        Group { if confirmRemove { removeButtons } else { actionButtons } }
+            .padding(5).contentShape(Rectangle()).onTapGesture {}.padding(-5)
     }
 
     /// Asked on the card itself, because a dialog closes the popover. Cancel is where the trash was,

@@ -140,6 +140,11 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | C13 | A Codex permission request that Codex's own reviewer answers ("Approve for me", read from the end of the session log) keeps the card Working with no alert; one you answer yourself is Needs you. | ⏳ |
 | C14 | The popover has its cards as soon as its window opens, so it never shows blank first, and drops them when it closes. | ✅ |
 
+### Clicks on a card (`CardClickTests`)
+| Test | Checks | Result |
+| --- | --- | --- |
+| V01 | A click anywhere on a card's ✓ marks the session finished, not only one on the symbol's lines, and one that just misses a button does nothing. Neither opens the details. | ✅ |
+
 ### opencode (`OpenCodeTests`)
 | Test | Checks | Result |
 | --- | --- | --- |
