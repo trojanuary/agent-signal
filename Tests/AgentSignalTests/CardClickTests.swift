@@ -35,10 +35,17 @@ final class CardClickTests: AgentSignalTestCase {
             XCTAssertEqual(click(x, y), .finished, "click at \(x), \(y)")
             XCTAssertFalse(openedDetails, "click at \(x), \(y)")
         }
-        for (x, y) in [(322.0, 16.0), (309, 26)] {   // between ✓ and ■, and just below ✓
-            XCTAssertEqual(click(x, y), .needsYou, "click at \(x), \(y)")
-            XCTAssertFalse(openedDetails, "click at \(x), \(y)")
+        XCTAssertEqual(click(309, 26), .needsYou, "click just below ✓")
+        XCTAssertFalse(openedDetails, "click just below ✓")
+
+        // The gap between ✓ and ■ is a few points wide, and not in the same place on every Mac. So click from one to the other.
+        var gapFound = false
+        for x in 316...326 {
+            if click(Double(x), 16) == .needsYou { gapFound = true }
+            XCTAssertFalse(openedDetails, "click at \(x), 16")
         }
+        XCTAssertTrue(gapFound, "no click landed between ✓ and ■")
+
         _ = click(150, 35)
         XCTAssertTrue(openedDetails, "the rest of the card still opens the details")
     }
