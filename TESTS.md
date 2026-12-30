@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**679 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
+**693 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-30.
 
 ## What each test checks
 
