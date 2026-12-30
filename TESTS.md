@@ -16,7 +16,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 
 ## Latest result
 
-**679 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-29.
+**693 passed, 0 failed**, with the known issues below marked as expected. Run on a Mac (macOS 26), 2026-12-30.
 
 ## What each test checks
 
@@ -165,7 +165,7 @@ every push on a GitHub Actions macOS runner. The online checks are covered too, 
 | A10 | Sessions without a folder share one Unsorted project (old duplicates are merged), and get the agent's name as title. A session started in your home folder is titled "Home folder". | ⏳ |
 | A11 | A Claude project thread gets its own name, not the project's: the app's title, or, when the app left it untitled, the person's first request (their message or the words a coordinator quoted), else the coordinator's note. The app's later title replaces that guess, a name you gave stays, and older threads in the same folder are not hidden. | ⏳ |
 | A12 | Claude Code sessions started in the same folder don't all read as the folder: each takes Claude Code's own name for it from its transcript (the name you typed with /rename first, else its newest own name), or your first request if it has none yet. A later name from Claude Code replaces it; a name you gave the card stays. A session from before AgentSignal kept requests gets its latest one from the same transcript. | ⏳ |
-| A13 | A Claude project thread's card takes the name the thread gave itself (the newest, also over the app's first title), else the heading of its first task list, else the coordinator's note. The app's default name, "Local session (from a project)", is never used, also when Claude Code writes it into the transcript. The card's second line is the Claude app's note on where the session stands, until you ask something new; pasted output is left out of the request line. A terminal session Claude Code hasn't named yet takes its Remote Control copy's name, and that copy still gets no card. | ⏳ |
+| A13 | A Claude project thread's card takes the name the thread gave itself (the newest, also over the app's first title), else the thread's title in its project, else the heading of its first task list, else your own message in it, else the coordinator's note. The app's default name, "Local session (from a project)", is never used, also when Claude Code writes it into the transcript. The card's second line is the Claude app's note on where the session stands, until you ask something new; pasted output is left out of the request line. A terminal session Claude Code hasn't named yet takes its Remote Control copy's name, and that copy still gets no card. | ⏳ |
 | A14 | A card you mark finished (✓) or stopped (■) stays that way when the Claude app or the cloud still reports it as before. It follows them again once the session does something new there: another status, or a new note on where it stands. A newer activity time alone doesn't count. | ⏳ |
 | A15 | A cloud card you hide stays hidden until the session does something new (the cloud's activity time moving on isn't enough), and one you remove for good isn't added again by the cloud or the Claude app. | ⏳ |
 | A16 | What you removed or hid survives reinstalling and updating: it is all kept in data.json (lists earlier versions kept in the app's settings move there). Removing a project keeps its cards and the project away, and a hidden card stays hidden when another card replaces it under a new id. | ⏳ |
@@ -271,7 +271,7 @@ above each test tells its story.
 | `BusyDayTests` | Several agents at once, clicks in between, restarts and hours passing | 11 | 0 |
 | `ClaudeDayTests` | Claude Code in the terminal: /clear, /compact, resume, forks, sub-agents, Esc, plans | 25 | 0 |
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
-| `ClaudeProjectsTests` | Claude projects: threads with no folder on this Mac | 8 | 0 |
+| `ClaudeProjectsTests` | Claude projects: threads with no folder on this Mac, and the titles of those that run on it | 10 | 0 |
 | `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 20 | 1 |
 | `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
@@ -288,11 +288,11 @@ above each test tells its story.
 | `PutAwayTests` | Hide, remove, clear, mark and snooze, and what may bring a card back | 23 | 0 |
 | `RandomReplayTests` | 200 random stories of 25 steps, checked against simple rules after every step | 5 | 0 |
 | `SeveralAccountsTests` | Several Claude and Codex logins: Business and Personal with the same or different emails, all four at once, signing in, switching, signing out and removing | 31 | 0 |
-| `TitlesOverTimeTests` | What a card is called over a session's life | 23 | 0 |
+| `TitlesOverTimeTests` | What a card is called over a session's life | 27 | 0 |
 
 ## Known issues
 
-6 of the 475 scenarios show something that is wrong today. Each has a line such as
+6 of the 481 scenarios show something that is wrong today. Each has a line such as
 `XCTExpectFailure("Known issue 68: …")`, so the suite passes. When you fix the issue, the test fails
 until you delete that line, and from then on it guards the fix. Search for `Known issue 68` to find an issue's tests.
 

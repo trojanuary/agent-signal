@@ -176,6 +176,46 @@ final class TitlesOverTimeTests: ReplayTestCase {
         XCTAssertEqual(card("p1")?.title, "app")
     }
 
+    // MARK: A project thread whose title can't be looked up
+
+    /// The heading of the task list a session on this Mac sends to its thread, or a report when `status` is empty.
+    private func sent(_ text: String, status: String = #","live_status":"update""#) -> String {
+        let message = String(decoding: try! JSONEncoder().encode(text), as: UTF8.self)
+        return #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__claude-code-remote__send_message","input":{"session_id":"@parent","visibility":"posted_to_shared_channel"\#(status),"message":\#(message)}}]}}"#
+    }
+
+    /// Your own message in the thread, as it reaches a session on this Mac.
+    private func yours(_ text: String, from: String = "human") -> String {
+        said(#"@"/Users/me/a.png" <wake reason="mention"><project id="p" type="project"><message trigger="true" from="\#(from)" trust="principal" id="m1">\#(text)<attachment kind="image" name="a.png"></attachment></message></project></wake>"#)
+    }
+
+    // The task list names the card; a report sent the same way, or a quoted list, doesn't.
+    func test_taskListSentToTheThreadNamesTheCard() {
+        projectThread([said(note), yours("where did my Codex session go?"), said(sent("Quoted list")), sent("Found it, all done", status: ""),
+                       sent("Finding the missing session\n\n✱ Look"), sent("Second job\n\n✱ Go")])
+        XCTAssertEqual(card("p1")?.title, "Finding the missing session")
+    }
+
+    // No task list: your own message names the card, not the instructions written for the session.
+    func test_yourMessageBeatsTheInstructions() {
+        projectThread([said(note), yours("system words here", from: "system"), yours("?"), yours("where did my Codex session go? I can&#39;t find it"), defaultName])
+        XCTAssertEqual(card("p1")?.title, "where did my Codex session go?")
+        restart()
+        XCTAssertEqual(card("p1")?.title, "where did my Codex session go?")
+    }
+
+    // Dots at the end of the sentence aren't part of the name.
+    func test_dotsAtTheEndAreLeftOut() {
+        projectThread([said(note), yours("check the claude code... it is slow")])
+        XCTAssertEqual(card("p1")?.title, "check the claude code")
+    }
+
+    // Only "?" or a picture from you: the instructions say more.
+    func test_aMessageThatSaysTooLittleLeavesTheInstructions() {
+        projectThread([said(note), yours("?"), yours("")])
+        XCTAssertEqual(card("p1")?.title, "Find the missing Codex session")
+    }
+
     // MARK: Odd first requests
 
     // A request with a code block: the pasted output is left out of the name, the words around it are the name.

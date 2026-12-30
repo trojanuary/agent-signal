@@ -57,9 +57,9 @@ can't reach. It only **reads** these; it never changes them.
   Sessions it starts on your Mac (in a folder with the same name) are grouped under it. The first
   time, only your five newest are added.
 - **Claude project threads:** each thread a Claude project runs on your Mac gets its own card.
-  The thread's title on claude.ai is not kept on your Mac, so the card uses the best name that is:
-  the name the thread gave itself when it renamed, else the Claude app's title, else the heading
-  of the thread's first task list, else the task it was started with. These come from that
+  It is named after, in this order: the name the thread gave itself when it renamed, the Claude app's title,
+  the thread's title in its project (looked up while **Cloud sessions** is on), the heading of its first
+  task list, your first message in it, the task it was started with. Except for the looked-up title, these come from that
   session's transcript in `~/.claude/projects`; only those lines are read. Threads are separate pieces of work, so unlike
   Remote Control reconnects, older ones in the same folder aren't hidden. The project's own
   coordinator runs in the cloud: it is the gray **Untracked** card named after the project.

@@ -866,6 +866,10 @@ final class Store {
                 data.sessions[i].lastAsk = ask
                 changed = true
             }
+            if s.threadID == nil, s.runsIn == .claudeApp {
+                data.sessions[i].threadID = ClaudeApp.threadID(transcriptHead: ClaudeApp.transcriptHead(path: path))
+                if data.sessions[i].threadID != nil { changed = true }
+            }
             guard s.renamed != true else { continue }
             // A Claude project thread that renamed itself: that is its name, whatever the app first called it.
             let thread = s.runsIn == .claudeApp ? ClaudeApp.threadNames(path: path) : (renamed: nil, firstTask: nil)
@@ -885,8 +889,8 @@ final class Store {
             }
             guard unnamed || guessed else { continue }
             // Best first: the name you typed with /rename, Claude Code's own name (it keeps that one
-            // up to date), the name of its Remote Control copy, the heading of a thread's first
-            // task list, the first request.
+            // up to date), its title online (see Session.cloudTitle), the heading of a thread's
+            // first task list, the first request.
             let title = ClaudeApp.transcriptTitle(path: path, kinds: ClaudeApp.yourTitle)
                 ?? ClaudeApp.transcriptTitle(path: path, kinds: ClaudeApp.claudesTitle)
                 ?? s.cloudTitle.flatMap { ClaudeApp.isPlaceholder($0) ? nil : $0 }
@@ -1215,6 +1219,16 @@ final class Store {
         }
     }
 
+    /// Keeps a Claude project thread's title for the sessions it runs on this Mac; nameClaudeSessions puts it on their
+    /// cards. A session that is itself the thread comes first, then one that the thread's cloud session started.
+    private func keepThreadTitles(_ threads: [Online.CloudSession]) {
+        let titles = Dictionary(threads.filter { !ClaudeApp.isPlaceholder($0.title) }.map { (ClaudeApp.bridgeTail($0.id), $0.title) }) { a, _ in a }
+        for i in data.sessions.indices where data.sessions[i].runsIn == .claudeApp {
+            let s = data.sessions[i]
+            if let title = s.bridgeID.flatMap({ titles[$0] }) ?? s.threadID.flatMap({ titles[$0] }) { data.sessions[i].cloudTitle = title }
+        }
+    }
+
     func syncProjectThread(_ c: Online.CloudSession, folder: String, home: String = Paths.claude) {
         let claudes = data.accounts.filter { $0.agent == .claude }
         let account = claudes.first { $0.configDir == home } ?? claudes.first
@@ -1280,6 +1294,7 @@ final class Store {
 
     /// Adds or updates the cards of one Claude project's threads. `all` says these are all of its threads.
     func syncProject(_ project: Online.ClaudeProject, threads: [Online.CloudSession], all: Bool = true, home: String = Paths.claude) {
+        keepThreadTitles(threads)
         let tail = ClaudeApp.bridgeTail
         let account = accountFor(agent: .claude, configDir: home)
         let bridges = Set(data.sessions.compactMap(\.bridgeID))   // running on this Mac: it has its own card
@@ -1339,7 +1354,7 @@ final class Store {
         let bridges = Set(data.sessions.compactMap(\.bridgeID))
         // The Remote Control copy of a session already shown gets no card, but its title is kept:
         // for a Claude project thread it is the thread's own title, which is nowhere on this Mac.
-        for c in list where !c.title.isEmpty && bridges.contains(ClaudeApp.bridgeTail(c.id)) {
+        for c in list where !ClaudeApp.isPlaceholder(c.title) && bridges.contains(ClaudeApp.bridgeTail(c.id)) {
             for i in data.sessions.indices where data.sessions[i].bridgeID == ClaudeApp.bridgeTail(c.id) { data.sessions[i].cloudTitle = c.title }
         }
         for c in recent where !bridges.contains(ClaudeApp.bridgeTail(c.id)) {   // Remote Control copy of a session already shown
