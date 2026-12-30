@@ -148,8 +148,10 @@ struct Session: Codable, Identifiable, Hashable {
     /// The title is our guess (a Claude project thread's first request), so the app's own title
     /// replaces it when one comes.
     var guessedTitle: Bool?
-    /// The title of this session's Remote Control copy in Anthropic's session list (see bridgeID).
+    /// Its title online: its Remote Control copy's (see bridgeID), or that of the Claude project thread it works for.
     var cloudTitle: String?
+    /// The cloud session of the Claude project thread that started this one on this Mac, without the prefix.
+    var threadID: String?
     /// The start of the latest request you sent it, shown as the card's small second line.
     var lastAsk: String?
     /// The Claude app's one-line note on where the session stands after its latest turn. Shown

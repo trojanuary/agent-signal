@@ -180,6 +180,58 @@ final class ClaudeProjectsTests: AgentSignalTestCase {
         XCTAssertEqual(card(store, "cse_other")?.projectID, folder.id, "joins the project that already holds this Claude project's threads")
     }
 
+    /// A session on this Mac that a project thread started. The Claude app never titled it; its first message names the thread.
+    private func sessionOnThisMac(_ id: String, thread: String, in store: Store) {
+        let relay = #"<relay from="coordinator" session="session_\#(thread)" current-time="2026-12-29T00:18:44Z" reason="spawn"><note>Read-only check, change nothing.</note></relay>"#
+        let line = try! JSONSerialization.data(withJSONObject: ["type": "user", "isMeta": true, "message": ["role": "user", "content": relay]])
+        let path = TestEnv.home + "/.claude/projects/-w-tunnel/\(id).jsonl"
+        TestEnv.write(String(decoding: line, as: UTF8.self) + "\n" + #"{"type":"ai-title","aiTitle":"Local session (from a project)","sessionId":"x"}"# + "\n", to: path)
+        var s = Session(id: id, agent: .claude, machine: "This Mac", folder: "/w/tunnel", title: "tunnel", runsIn: .claudeApp)
+        s.transcriptPath = path
+        store.data.sessions.append(s)
+    }
+
+    func test_aSessionOnThisMacTakesTheTitleOfItsThread() {
+        serve(projects: project("Wind-Tunnel"))
+        serve(threads: thread("cse_a", "Plan the solver"), thread("cse_b", "Local session (from a project)"))
+        let store = Store(live: false)
+        for (id, thread) in [("one", "a"), ("two", "a"), ("untitled", "b"), ("unknown", "zzz"), ("mine", "a")] { sessionOnThisMac(id, thread: thread, in: store) }
+        store.nameClaudeSessions()
+        XCTAssertEqual(card(store, "one")?.title, "Read-only check, change nothing", "until the title is looked up")
+        store.edit("mine") { $0.title = "My name" }
+
+        refresh(store) { self.card(store, "one")?.cloudTitle != nil }
+        store.nameClaudeSessions()
+        XCTAssertEqual(card(store, "one")?.title, "Plan the solver")
+        XCTAssertEqual(card(store, "two")?.title, "Plan the solver", "one thread can run several sessions here")
+        XCTAssertEqual(card(store, "untitled")?.title, "Read-only check, change nothing", "the default name is no title")
+        XCTAssertEqual(card(store, "unknown")?.title, "Read-only check, change nothing")
+        XCTAssertEqual(card(store, "mine")?.title, "My name")
+        XCTAssertEqual(card(store, "cse_a")?.title, "Plan the solver", "the thread's own cloud card stays")
+
+        // The thread is renamed, and the app restarts.
+        serve(threads: thread("cse_a", "Solver plan"))
+        refresh(store) { self.card(store, "one")?.cloudTitle == "Solver plan" }
+        store.nameClaudeSessions()
+        XCTAssertEqual(card(store, "one")?.title, "Solver plan")
+        store.save()
+        let again = Store(live: false)
+        again.nameClaudeSessions()
+        XCTAssertEqual(card(again, "one")?.title, "Solver plan", "kept without asking again")
+    }
+
+    func test_aThreadThatRunsOnThisMacUsesItsOwnTitleFirst() {
+        serve(projects: project("Wind-Tunnel"))
+        serve(threads: thread("cse_a", "The thread that started it"), remoteThread("cse_y", "Install the build"))
+        let store = Store(live: false)
+        sessionOnThisMac("one", thread: "a", in: store)
+        store.data.sessions[0].bridgeID = "y"
+        store.nameClaudeSessions()
+        refresh(store) { self.card(store, "one")?.cloudTitle != nil }
+        store.nameClaudeSessions()
+        XCTAssertEqual(card(store, "one")?.title, "Install the build")
+    }
+
     func test_aRemovedThreadStaysAway() {
         serve(projects: project("Wind-Tunnel"))
         serve(threads: thread("cse_a", "Plan the solver"))

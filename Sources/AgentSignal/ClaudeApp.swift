@@ -244,9 +244,9 @@ enum ClaudeApp {
     /// Tool results quote the same words escaped, so only real calls match.
     static func threadNames(path: String) -> (renamed: String?, firstTask: String?) {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped) else { return (nil, nil) }
-        /// The input of that tool call, from the line (one message) the match is on.
-        func input(of tool: String, backwards: Bool) -> [String: Any]? {
-            guard let found = data.range(of: Data((tool + "\",\"input\":{").utf8), options: backwards ? .backwards : []) else { return nil }
+        /// The input of that tool call, from the line (one message) that holds `marker`.
+        func input(of tool: String, marker: String, backwards: Bool = false) -> [String: Any]? {
+            guard let found = data.range(of: Data(marker.utf8), options: backwards ? .backwards : []) else { return nil }
             let start = data[..<found.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
             let end = data[found.upperBound...].firstIndex(of: 0x0A) ?? data.endIndex
             guard let json = try? JSONSerialization.jsonObject(with: data[start..<end]) as? [String: Any],
@@ -258,22 +258,42 @@ enum ClaudeApp {
             let first = (text as? String)?.split(separator: "\n").first.map { clean(String($0)) } ?? ""
             return first.isEmpty ? nil : first
         }
-        return (line(input(of: "rename_thread", backwards: true)?["title"]),
-                line(input(of: "update_progress_checklist", backwards: false)?["text"]))
+        // A thread working on this Mac sends its task list as a message marked live_status; its other messages are reports.
+        return (line(input(of: "rename_thread", marker: #"rename_thread","input":{"#, backwards: true)?["title"]),
+                line(input(of: "update_progress_checklist", marker: #"update_progress_checklist","input":{"#)?["text"])
+                    ?? line(input(of: "send_message", marker: #""live_status":"update""#)?["message"]))
     }
 
-    /// A short name from the thread's first request. A thread a coordinator started is named after
-    /// the coordinator's note (the task itself; the messages quoted with it are only context); one
-    /// you started directly, after your own words. "" if there is no text, such as only a picture.
-    static func firstAsk(transcriptHead lines: [String], noteFirst: Bool = true) -> String {
-        // Messages sent to the session, in order. The one a project thread starts with is marked
-        // isMeta, so those count too.
-        let texts: [String] = lines.filter { $0.contains(#""type":"user""#) }.compactMap { line in
+    /// The cloud session of the Claude project thread that started this session, without its prefix. It is
+    /// in the first message: <relay from="coordinator" session="session_X" …>. That thread's title is the best name.
+    static func threadID(transcriptHead lines: [String]) -> String? {
+        guard let first = messages(in: lines).first,
+              let tag = first.range(of: #"^\s*<relay from="coordinator"[^>]*>"#, options: .regularExpression),
+              let id = first[tag].range(of: #"(?<= session=")\w+"#, options: .regularExpression) else { return nil }
+        return bridgeTail(String(first[id]))
+    }
+
+    /// Messages sent to the session, in order. The one a project thread starts with is marked isMeta, so those count too.
+    private static func messages(in lines: [String]) -> [String] {
+        lines.filter { $0.contains(#""type":"user""#) }.compactMap { line in
             guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
                   json["type"] as? String == "user", let message = json["message"] as? [String: Any] else { return nil }
             if let s = message["content"] as? String { return s }
             let parts = message["content"] as? [[String: Any]] ?? []
             return parts.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        }
+    }
+
+    /// A short name from the thread's first request. A thread a coordinator started is named after what
+    /// you wrote in it, unless that says too little ("?"), else after the coordinator's note (the task
+    /// itself; the messages quoted with it are only context); one you started directly, after your own
+    /// words. "" if there is no text, such as only a picture.
+    static func firstAsk(transcriptHead lines: [String], noteFirst: Bool = true) -> String {
+        let texts = messages(in: lines)
+        if noteFirst, texts.first?.contains("<relay") == true,
+           let yours = texts.lazy.filter({ $0.contains("<wake") })
+               .compactMap({ tagText("message", attributes: #"\s[^>]*from="human"[^>]*"#, in: $0).map(clean) }).first(where: { $0.count >= 12 }) {
+            return shorten(yours)
         }
         for text in texts {
             if noteFirst, text.contains("<relay"), let note = tagText("note", attributes: #"(?:\s[^>]*)?"#, in: text).map(clean), !note.isEmpty { return shorten(note) }
