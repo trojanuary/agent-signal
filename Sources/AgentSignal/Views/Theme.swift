@@ -90,10 +90,12 @@ enum Theme {
 
 extension View {
     /// A Liquid Glass surface on macOS 26 and later, lightly tinted. Before that, the flat design color.
+    /// Glass itself takes no clicks, so its shape is set for them: without that, only the text or symbol on a button does.
     @ViewBuilder
     func glass(_ fallback: Color, tint: Color? = nil, cornerRadius: CGFloat = 12, interactive: Bool = false) -> some View {
         if #available(macOS 26, *) {
             glassEffect(Glass.regular.tint(tint).interactive(interactive), in: .rect(cornerRadius: cornerRadius))
+                .contentShape(.rect(cornerRadius: cornerRadius))
         } else {
             background(fallback, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
