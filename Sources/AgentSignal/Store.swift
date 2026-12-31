@@ -89,12 +89,15 @@ final class Store {
     /// Login folders where Claude Code hasn't run for a few hours, so its access token is old and live usage waits for it.
     /// Happens every day and fixes itself, so the usage card mentions it and Attention doesn't.
     var claudeUsagePaused: Set<String> = []
-    /// The same for the cloud session list: Claude cloud cards keep their last status until then.
-    var claudeCloudPaused: Set<String> = []
-    /// A Claude cloud card that was going when its login ran out: it may have finished since, and nothing can tell.
+    /// The same for the cloud session lists, of Claude and Codex logins: their cloud cards keep their last status until then.
+    var cloudPaused: Set<String> = []
+    /// A cloud card that was going when its login ran out: it may have finished since, and nothing can tell.
     func isOutdated(_ session: Session) -> Bool {
-        session.agent == .claude && session.runsIn == .cloud && [.starting, .working, .needsYou].contains(session.status)
-            && claudeCloudPaused.contains(account(session.accountID)?.configDir ?? Paths.claude)
+        session.runsIn == .cloud && [.starting, .working, .needsYou].contains(session.status) && cloudPaused.contains(cloudLogin(of: session))
+    }
+    /// The login folder a cloud session is asked about with.
+    private func cloudLogin(of session: Session) -> String {
+        account(session.accountID)?.configDir ?? (session.agent == .codex ? Paths.home + "/.codex" : Paths.claude)
     }
     /// Codex was installed with npm and its `node` can't be found, so it can't start.
     var codexNeedsNode = false { didSet { if !codexNeedsNode { forgetHidden("codex needs node") } } }
@@ -1144,13 +1147,13 @@ final class Store {
     /// Asks for the cloud session lists (each at most every 2 minutes). On unless turned off in Settings.
     func fetchCloudSessions(now: Bool = false) {
         guard Store.setupDone, UserDefaults.standard.object(forKey: "cloudSessions") as? Bool ?? true else {
-            if !claudeCloudPaused.isEmpty { claudeCloudPaused = [] }
+            if !cloudPaused.isEmpty { cloudPaused = [] }
             return
         }
         for home in claudeHomes {
-            Online.fetchClaudeCloudSessions(home: home, now: now, paused: { claudeCloudPaused.insert(home); renewForCloudCards(home) }) { [weak self] sessions in
+            Online.fetchClaudeCloudSessions(home: home, now: now, paused: { cloudPaused.insert(home); renewForCloudCards(.claude, home: home) }) { [weak self] sessions in
                 guard let self else { return }
-                if self.claudeCloudPaused.contains(home) { self.claudeCloudPaused.remove(home) }
+                if self.cloudPaused.contains(home) { self.cloudPaused.remove(home) }
                 self.syncCloud(sessions, agent: .claude, home: home)
             }
         }
@@ -1162,6 +1165,7 @@ final class Store {
                 if signInNeeded, !self.signInNeeded.contains(home) { self.signInNeeded.insert(home) }
                 else if !signInNeeded, tasks != nil {
                     if self.signInNeeded.contains(home) { self.signInNeeded.remove(home) }
+                    if self.cloudPaused.contains(home) { self.cloudPaused.remove(home) }
                     self.forgetHidden("login \(home)")   // also when AgentSignal was closed while you signed in
                 }
                 // One that runs on this Mac has its own card.
@@ -1170,7 +1174,7 @@ final class Store {
             }
             if UserDefaults.standard.bool(forKey: "codexCloudSessions") {
                 let waiting = Set(data.sessions.filter { $0.runsIn == .cloud && $0.status == .needsYou }.map(\.id))
-                Online.fetchCodexCloudSessions(home: home, waiting: waiting, now: now, done: done)
+                Online.fetchCodexCloudSessions(home: home, waiting: waiting, now: now, paused: { cloudPaused.insert(home); renewForCloudCards(.codex, home: home) }, done: done)
             } else {
                 Online.fetchCodexCloudTasks(home: home, now: now, done: done)   // finds nothing with Codex 0.175 and later
             }
@@ -1993,7 +1997,7 @@ final class Store {
     private func forgetClaudeProblems(_ home: String) {
         claudeSignInExpired.remove(home)
         claudeUsagePaused.remove(home)
-        claudeCloudPaused.remove(home)
+        cloudPaused.remove(home)
     }
 
     /// A login you are adding: you finish it in Terminal and the browser (see LoginsView).
@@ -2238,13 +2242,15 @@ final class Store {
         if agents.contains(.agy) { refreshUsageNow(.agy) }
     }
 
-    /// Claude Code's token ran out while a cloud session was working or waiting for you: has Claude Code renew it, or
-    /// nobody would hear how that session ends. At most every 8 hours, so it also won't keep trying if that fails.
-    private func renewForCloudCards(_ home: String) {
-        guard sessions.contains(where: { isOutdated($0) && (account($0.accountID)?.configDir ?? Paths.claude) == home }) else { return }
-        Online.renewClaudeLogin(home: home, onItsOwn: true) { [weak self] problem in
-            if problem == nil { self?.refreshAfterRenewal(.claude, problems: [:]) }   // if not, the card is gray and says so
+    /// A login's token ran out while one of its cloud sessions was working or waiting for you: has Claude Code or Codex
+    /// renew it, or nobody would hear how that session ends. At most every 8 hours, so it also won't keep trying if that fails.
+    private func renewForCloudCards(_ agent: AgentKind, home: String) {
+        guard sessions.contains(where: { isOutdated($0) && cloudLogin(of: $0) == home }) else { return }
+        let done: @MainActor (String?) -> Void = { [weak self] problem in
+            if problem == nil { self?.refreshAfterRenewal(agent, problems: [:]) }   // if not, the card is gray and says so
         }
+        if agent == .codex { Online.renewCodexLogin(home: home, onItsOwn: true, done: done) }
+        else { Online.renewClaudeLogin(home: home, onItsOwn: true, done: done) }
     }
 
     private func refreshAfterRenewal(_ agent: AgentKind, problems: [String: String?]) {

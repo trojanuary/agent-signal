@@ -46,7 +46,7 @@ final class HardRefreshTests: ReplayTestCase {
 
         store.refreshUsageNow()
         pause(0.5)
-        XCTAssertTrue(store.claudeUsagePaused == [Paths.claude] && store.claudeCloudPaused == [Paths.claude])
+        XCTAssertTrue(store.claudeUsagePaused == [Paths.claude] && store.cloudPaused == [Paths.claude])
         XCTAssertEqual(runs, [], "↻ never runs claude")
         XCTAssertTrue(FakeServer.requests.isEmpty, "and never sends an old token")
 
@@ -54,7 +54,7 @@ final class HardRefreshTests: ReplayTestCase {
         XCTAssertTrue(store.refreshing.contains(.claude), "↻ spins while Claude Code runs")
         XCTAssertTrue(waitFor { self.claudeWeekly == 61 && self.card("cloud1") != nil }, "though ↻ was clicked seconds ago")
         XCTAssertEqual(runs, [renewal], "it signs nothing in and sends no message")
-        XCTAssertTrue(store.claudeUsagePaused.isEmpty && store.claudeCloudPaused.isEmpty, "the note on the card goes away")
+        XCTAssertTrue(store.claudeUsagePaused.isEmpty && store.cloudPaused.isEmpty, "the note on the card goes away")
         XCTAssertEqual(store.hardRefreshProblems, [:])
         XCTAssertTrue(FakeServer.requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer renewed" })
         expect("Fix the login page: working")
@@ -163,6 +163,28 @@ final class HardRefreshTests: ReplayTestCase {
         expect("Add tests: finished")
     }
 
+    /// A Codex cloud session works while Codex's token runs out: Codex renews it without a click, and the card hears
+    /// that the session finished.
+    func test_codexRenewsItselfWhileACloudSessionWorks() {
+        UserDefaults.standard.set(true, forKey: "codexCloudSessions")
+        let thread = { (status: String) in
+            (200, #"{"data":[{"id":"thread1","name":"Add tests","status":{"type":"\#(status)"},"updatedAt":\#(Int(Date().timeIntervalSince1970))}]}"#)
+        }
+        codexTokens(expiresIn: 3600)
+        codexProgram(renews: ".codex")
+        FakeServer.routes["/v1/threads"] = thread("active")
+        store.fetchCloudSessions()
+        XCTAssertTrue(waitFor { self.card("thread1")?.status == .working })
+
+        codexTokens(expiresIn: -60)
+        FakeServer.routes["/v1/threads"] = thread("idle")
+        aMinuteLater()
+        store.fetchCloudSessions()
+        XCTAssertTrue(store.isOutdated(card("thread1")!), "until Codex has renewed it")
+        XCTAssertTrue(waitFor { self.card("thread1")?.status == .finished })
+        XCTAssertTrue(store.cloudPaused.isEmpty)
+    }
+
     /// ~/.codex went from Personal to Business. You sign Personal in again in a folder of its own and hard refresh:
     /// each cloud session comes up under its own account, and checking one login leaves the other's alone.
     func test_personalAndBusinessCloudSessionsStayApart() {
@@ -268,7 +290,7 @@ final class HardRefreshTests: ReplayTestCase {
         store.fetchCloudSessions()
         XCTAssertTrue(waitFor { self.card("cloud1")?.status == .finished })
         XCTAssertEqual(runs, [renewal])
-        XCTAssertTrue(store.claudeCloudPaused.isEmpty)
+        XCTAssertTrue(store.cloudPaused.isEmpty)
 
         // The next time it runs out nothing is going, so nothing is renewed.
         claudeLogin(expiresIn: -60)

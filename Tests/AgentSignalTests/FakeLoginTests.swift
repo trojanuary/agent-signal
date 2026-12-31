@@ -65,7 +65,7 @@ final class FakeLoginTests: AgentSignalTestCase {
         pause(1)
         XCTAssertTrue(FakeServer.requests.isEmpty, "an old token is never sent; AgentSignal waits for Claude Code to renew it")
         XCTAssertTrue(store.claudeUsagePaused.contains(Paths.claude), "the card says why it isn't updating")
-        XCTAssertTrue(store.claudeCloudPaused.contains(Paths.claude), "and that cloud sessions wait too")
+        XCTAssertTrue(store.cloudPaused.contains(Paths.claude), "and that cloud sessions wait too")
         XCTAssertTrue(Online.claudeLoginProblem(home: Paths.claude)?.contains("expired") == true, "AgentSignal check says so instead of \"no answer\"")
         XCTAssertFalse(store.attention.contains { $0.id.hasPrefix("claude sign-in") }, "it happens every day, so it's no alert")
     }
@@ -74,13 +74,13 @@ final class FakeLoginTests: AgentSignalTestCase {
         fakeClaudeLogin(expiresIn: -60)
         let store = Store(live: false)
         store.fetchCloudSessions(now: true)
-        XCTAssertTrue(store.claudeCloudPaused.contains(Paths.claude))
+        XCTAssertTrue(store.cloudPaused.contains(Paths.claude))
 
         fakeClaudeLogin(expiresIn: 3600)
         FakeServer.routes["/v1/code/sessions"] = (200, #"{"data":[]}"#)
         Online.lastRequest = [:]
         store.fetchCloudSessions(now: true)
-        XCTAssertTrue(waitFor { store.claudeCloudPaused.isEmpty }, "the note goes away with the first answer")
+        XCTAssertTrue(waitFor { store.cloudPaused.isEmpty }, "the note goes away with the first answer")
         XCTAssertNil(Online.claudeLoginProblem(home: Paths.claude))
     }
 

@@ -272,7 +272,7 @@ struct StatusLabel: View {
             // Redrawn by itself, so the time keeps counting while the window stays open.
             TimelineView(.periodic(from: .now, by: 20)) { _ in Text(Self.text(for: session, outdated: outdated)) }
         }
-        .help(outdated ? "This may have changed: AgentSignal can't check Claude's cloud sessions right now. Hold ↻ on Claude's usage card for a hard refresh." : "")
+        .help(outdated ? "This may have changed: AgentSignal can't check \(session.agent.displayName)'s cloud sessions right now. Hold ↻ on its usage card for a hard refresh." : "")
         .font(.system(size: 11, weight: pill ? .medium : .regular))
         .foregroundStyle(color)
         .padding(.horizontal, pill ? 7 : 0).padding(.vertical, pill ? 2 : 0)
@@ -557,7 +557,7 @@ struct UsageCard: View {
                 }
             }
             if account.agent == .claude {
-                let limitsWait = store.claudeUsagePaused.contains(account.configDir), cloudWaits = store.claudeCloudPaused.contains(account.configDir)
+                let limitsWait = store.claudeUsagePaused.contains(account.configDir), cloudWaits = store.cloudPaused.contains(account.configDir)
                 if store.claudeSignInExpired.contains(account.configDir) {
                     Label("Claude Code's sign-in has expired, so these numbers can't update. Hold ↻ for a hard refresh, or run \(Logins.command("claude", .claude, home: account.configDir)) once in Terminal and click ↻.",
                           systemImage: "exclamationmark.triangle")

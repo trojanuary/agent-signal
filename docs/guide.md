@@ -334,8 +334,8 @@ What it runs, in the background and without a Terminal window:
 
 - It sends no message to a model, so it uses none of your limits and starts no session.
 - It needs the `claude` or `codex` command on this Mac. The card says so if AgentSignal can't find it.
-- It runs when you click, at most once a minute. Claude's also runs by itself, at most every 8 hours, when its token
-  ran out while a Claude cloud session was working or waiting for you: without it, AgentSignal wouldn't hear that the
+- It runs when you click, at most once a minute. It also runs by itself, at most every 8 hours for each login, when a token
+  ran out while a cloud session of that login was working or waiting for you: without it, AgentSignal wouldn't hear that the
   session finished. Turn off **Cloud sessions** in Settings to stop that. After a "too many requests" answer, that check still waits its hour.
 - Codex cloud sessions only come up if **Codex cloud sessions** is on in Settings (it's off by default). If it's off,
   the card says so after a hard refresh.
