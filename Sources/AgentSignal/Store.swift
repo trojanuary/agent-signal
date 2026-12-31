@@ -2243,7 +2243,7 @@ final class Store {
     }
 
     /// A login's token ran out while one of its cloud sessions was working or waiting for you: has Claude Code or Codex
-    /// renew it, or nobody would hear how that session ends. At most every 8 hours, so it also won't keep trying if that fails.
+    /// renew it, or nobody would hear how that session ends. At most every 2 hours, so it also won't keep trying if that fails.
     private func renewForCloudCards(_ agent: AgentKind, home: String) {
         guard sessions.contains(where: { isOutdated($0) && cloudLogin(of: $0) == home }) else { return }
         let done: @MainActor (String?) -> Void = { [weak self] problem in

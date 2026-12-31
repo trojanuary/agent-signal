@@ -29,7 +29,7 @@ import Foundation
 ///   A second login has its own folder and keychain item (see Logins.swift). Each login is asked on its own.
 /// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
 ///   `claude -p /usage`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
-///   At most once a minute. On its own at most every 8 hours, when a token ran out while a cloud session of
+///   At most once a minute. On its own at most every 2 hours, when a token ran out while a cloud session of
 ///   that login was going (see Store.renewForCloudCards).
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
@@ -591,8 +591,9 @@ enum Online {
 
     private static let justRenewed = "A hard refresh just ran. Try again in a minute."
 
-    /// Without a click a login is renewed at most this often, also when that fails. Claude's token lasts about as long, Codex's some days.
-    private static let renewOnItsOwnEvery: TimeInterval = 8 * 3600
+    /// Without a click a login is renewed at most this often, also when that fails. It only happens
+    /// once a token has run out: Claude's lasts a few hours, Codex's some days.
+    private static let renewOnItsOwnEvery: TimeInterval = 2 * 3600
 
     /// `claude -p /usage` shows your limits. To ask for them, Claude Code first renews an access token that has run
     /// out, and saves it where it keeps it. It sends no message to Claude. (`claude auth status` renews nothing: it

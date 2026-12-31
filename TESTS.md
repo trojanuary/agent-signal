@@ -249,7 +249,7 @@ These scan the app's source code, so a future change that breaks a promise fails
 | X05 | Tests only use the fake folders. | ✅ |
 | X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
 | X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, and Codex cloud sessions with the one POST that listens to them, plus Codex's own `codex cloud list`. Codex's login is only used for Codex cloud sessions, once you turn them on. The Claude login is never refreshed or changed by AgentSignal. | ✅ |
-| X07 | A hard refresh only runs `claude -p /usage` (with hooks off) and Codex's own app server, from the hard refresh menu item. Without a click it only runs for a cloud card that is still going, at most every 8 hours. | ✅ |
+| X07 | A hard refresh only runs `claude -p /usage` (with hooks off) and Codex's own app server, from the hard refresh menu item. Without a click it only runs for a cloud card that is still going, at most every 2 hours. | ✅ |
 
 ### Display text (`FormattingTests`)
 | Test | Checks | Result |

@@ -77,7 +77,7 @@ final class SafetyTests: AgentSignalTestCase {
             XCTAssertTrue(hardRefresh.contains("Online." + renew), "one is hardRefresh")
             let onItsOwn = store.components(separatedBy: "func renewForCloudCards(")[1].components(separatedBy: "\n    }\n")[0]
             XCTAssertTrue(onItsOwn.contains("isOutdated($0)") && onItsOwn.contains("Online.\(renew)(home: home, onItsOwn: true"),
-                          "the other only runs for a cloud card, at most every 8 hours")
+                          "the other only runs for a cloud card, at most every 2 hours")
         }
         for (file, text) in sources where text.replacingOccurrences(of: "func hardRefresh(", with: "").contains("hardRefresh(") {
             XCTAssertEqual(file, "Cards.swift", "which only the hard refresh menu item calls, never a timer")

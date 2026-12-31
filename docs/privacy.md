@@ -36,7 +36,7 @@ from the first request:
   [Hard refresh](guide.md#hard-refresh), at most once a minute, AgentSignal runs `claude -p /usage`, or asks
   Codex's own `codex app-server` to renew its login. Those programs go online themselves and save the new login
   where they always do. AgentSignal never handles the part of the login that renews it, and no message is sent to a model.
-  This also happens without a click, at most every 8 hours for each login, when it ran out while one of its cloud sessions
+  This also happens without a click, at most every 2 hours for each login, when it ran out while one of its cloud sessions
   was working or waiting for you. Turning off **Cloud sessions** stops that.
 - **Your Codex login is only sent if you turn on Codex cloud sessions**, and only to OpenAI. The other
   Codex checks go through Codex's own program, just as if you ran it yourself.

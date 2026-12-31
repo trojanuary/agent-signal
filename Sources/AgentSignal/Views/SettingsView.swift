@@ -75,7 +75,7 @@ struct SettingsView: View {
                 Toggle(isOn: $cloudSessions) {
                     VStack(alignment: .leading) {
                         Text("Cloud sessions")
-                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login). If that login runs out while one is working or waiting for you, runs `claude -p /usage` so Claude Code renews it, at most every 8 hours. Same small account risk as above.")
+                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login). If that login runs out while one is working or waiting for you, runs `claude -p /usage` so Claude Code renews it, at most every 2 hours. Same small account risk as above.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -83,7 +83,7 @@ struct SettingsView: View {
                 Toggle(isOn: $codexCloudSessions) {
                     VStack(alignment: .leading) {
                         Text("Codex cloud sessions")
-                        Text("Every 2 minutes, lists your Codex cloud sessions and checks whether a running one is waiting for you. Codex has no command for this any more, so AgentSignal reads your Codex login and sends it to OpenAI's own Codex server. It only listens and never answers for you. If that login runs out while one is working or waiting for you, asks Codex to renew it, at most every 8 hours. OpenAI doesn't document this, so it can stop working, and there may be some account risk. Off by default.")
+                        Text("Every 2 minutes, lists your Codex cloud sessions and checks whether a running one is waiting for you. Codex has no command for this any more, so AgentSignal reads your Codex login and sends it to OpenAI's own Codex server. It only listens and never answers for you. If that login runs out while one is working or waiting for you, asks Codex to renew it, at most every 2 hours. OpenAI doesn't document this, so it can stop working, and there may be some account risk. Off by default.")
                             .font(.caption).foregroundStyle(.secondary)
                         if !cloudSessions { Text("Turn on Cloud sessions first.").font(.caption).foregroundStyle(Theme.amber) }
                     }
