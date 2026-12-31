@@ -75,7 +75,7 @@ struct SettingsView: View {
                 Toggle(isOn: $cloudSessions) {
                     VStack(alignment: .leading) {
                         Text("Cloud sessions")
-                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login). Same small account risk as above.")
+                        Text("Every 2 minutes, lists your Claude Code sessions on the web (the same read-only request the Claude app's Code tab makes, with your Claude Code login). If that login runs out while one is working or waiting for you, runs `claude -p /usage` so Claude Code renews it, at most every 8 hours. Same small account risk as above.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

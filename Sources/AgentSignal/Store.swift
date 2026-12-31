@@ -1148,7 +1148,7 @@ final class Store {
             return
         }
         for home in claudeHomes {
-            Online.fetchClaudeCloudSessions(home: home, now: now, paused: { claudeCloudPaused.insert(home) }) { [weak self] sessions in
+            Online.fetchClaudeCloudSessions(home: home, now: now, paused: { claudeCloudPaused.insert(home); renewForCloudCards(home) }) { [weak self] sessions in
                 guard let self else { return }
                 if self.claudeCloudPaused.contains(home) { self.claudeCloudPaused.remove(home) }
                 self.syncCloud(sessions, agent: .claude, home: home)
@@ -2236,6 +2236,15 @@ final class Store {
             }
         }
         if agents.contains(.agy) { refreshUsageNow(.agy) }
+    }
+
+    /// Claude Code's token ran out while a cloud session was working or waiting for you: has Claude Code renew it, or
+    /// nobody would hear how that session ends. At most every 8 hours, so it also won't keep trying if that fails.
+    private func renewForCloudCards(_ home: String) {
+        guard sessions.contains(where: { isOutdated($0) && (account($0.accountID)?.configDir ?? Paths.claude) == home }) else { return }
+        Online.renewClaudeLogin(home: home, onItsOwn: true) { [weak self] problem in
+            if problem == nil { self?.refreshAfterRenewal(.claude, problems: [:]) }   // if not, the card is gray and says so
+        }
     }
 
     private func refreshAfterRenewal(_ agent: AgentKind, problems: [String: String?]) {

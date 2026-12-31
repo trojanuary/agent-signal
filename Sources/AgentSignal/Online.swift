@@ -29,7 +29,8 @@ import Foundation
 ///   A second login has its own folder and keychain item (see Logins.swift). Each login is asked on its own.
 /// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
 ///   `claude -p /usage`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
-///   At most once a minute, and never on its own.
+///   At most once a minute. On its own only Claude Code's, at most every 8 hours, when its token ran out while a
+///   Claude cloud session was going (see Store.renewForCloudCards).
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
 ///   "too many requests" answer each request waits an hour.
@@ -592,10 +593,10 @@ enum Online {
     static let renewClaude = ["-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#]
 
     /// Has Claude Code renew its own login, with the command above.
-    /// `done` gets what went wrong, or nil.
+    /// `done` gets what went wrong, or nil. `onItsOwn` is when you didn't click: a token lasts about 8 hours.
     @MainActor
-    static func renewClaudeLogin(home: String, done: @escaping @MainActor (String?) -> Void) {
-        guard tooSoon("renewClaude " + home, every: 60) == false else { return done(justRenewed) }
+    static func renewClaudeLogin(home: String, onItsOwn: Bool = false, done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewClaude " + home, every: onItsOwn ? 8 * 3600 : 60) == false else { return done(justRenewed) }
         guard let cli = claudeCLI else { return done("Hard refresh needs Claude Code's claude command, and AgentSignal can't find it.") }
         DispatchQueue.global().async {
             let process = Process()

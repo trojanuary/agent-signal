@@ -258,7 +258,52 @@ final class HardRefreshTests: ReplayTestCase {
         XCTAssertEqual(runs, [renewal])
     }
 
-    /// A day goes by with a token that ran out, and the app restarts: nothing renews it until you ask.
+    /// A cloud session works while Claude Code's token runs out: Claude Code renews it without a click, and the card
+    /// hears that the session finished.
+    func test_renewsItselfWhileACloudSessionWorks() {
+        cloudSessionWorksAsTheTokenRunsOut(renews: true)
+        FakeServer.routes["/v1/code/sessions"] = (200, """
+            {"data":[{"id":"cloud1","worker_status":"idle","last_event_at":"\(isoTime(in: 0))","external_metadata":{"title":"Fix the login page"}}]}
+            """)
+        store.fetchCloudSessions()
+        XCTAssertTrue(waitFor { self.card("cloud1")?.status == .finished })
+        XCTAssertEqual(runs, [renewal])
+        XCTAssertTrue(store.claudeCloudPaused.isEmpty)
+
+        // The next time it runs out nothing is going, so nothing is renewed.
+        claudeLogin(expiresIn: -60)
+        aMinuteLater()
+        store.fetchCloudSessions()
+        pause(0.5)
+        XCTAssertEqual(runs, [renewal])
+    }
+
+    /// The sign-in has ended, so renewing fails: it isn't tried again every 2 minutes, and the card says its status is old.
+    func test_failedRenewalIsNotRepeated() {
+        cloudSessionWorksAsTheTokenRunsOut(renews: false)
+        store.fetchCloudSessions()
+        XCTAssertTrue(waitFor { self.runs == [self.renewal] })
+        pause(0.5)
+        for _ in 1...3 {
+            Online.lastRequest["claudeCloud " + Paths.claude] = nil   // 2 minutes later
+            store.fetchCloudSessions()
+            pause(0.3)
+        }
+        XCTAssertEqual(runs, [renewal])
+        XCTAssertTrue(store.isOutdated(card("cloud1")!))
+    }
+
+    private func cloudSessionWorksAsTheTokenRunsOut(renews: Bool) {
+        claudeLogin(expiresIn: 3600)
+        claudeProgram(renews: renews)
+        store.discoverAccounts()
+        store.fetchCloudSessions()
+        XCTAssertTrue(waitFor { self.card("cloud1")?.status == .working })
+        claudeLogin(expiresIn: -60)
+        aMinuteLater()
+    }
+
+    /// A day goes by with a token that ran out and no cloud session going, and the app restarts: nothing renews it until you ask.
     func test_neverOnItsOwn() {
         claudeLogin(expiresIn: -60)
         claudeProgram(renews: true)
