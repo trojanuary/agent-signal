@@ -29,7 +29,8 @@ import Foundation
 ///   A second login has its own folder and keychain item (see Logins.swift). Each login is asked on its own.
 /// - A hard refresh (hold or right-click ↻) runs Claude Code and Codex once, so that they renew their own logins:
 ///   `claude -p /usage`, and "account/read" asked of `codex app-server`. Neither sends a message to a model.
-///   At most once a minute, and never on its own.
+///   At most once a minute. On its own at most every 2 hours, when a token ran out while a cloud session of
+///   that login was going (see Store.renewForCloudCards).
 /// - Limits: at most every 10 minutes on its own. Cloud sessions: at most every 2 minutes. Updates: every hour.
 ///   The ↻ button can ask sooner, but never more than every 30 seconds. After a
 ///   "too many requests" answer each request waits an hour.
@@ -390,12 +391,17 @@ enum Online {
     /// Lists one Codex login's cloud sessions, as the Codex app does. The list calls a session that waits for
     /// your approval "active", like one that is working, so each active one is also listened to for a moment.
     /// `waiting` are the sessions that waited for you at the last look: they still do if listening fails.
+    /// `paused` runs when Codex's access token is old: nothing is sent with it.
     /// `done` gets the sessions, or nil and whether OpenAI refused the login.
     @MainActor
-    static func fetchCodexCloudSessions(home: String, waiting: Set<String>, now: Bool = false,
+    static func fetchCodexCloudSessions(home: String, waiting: Set<String>, now: Bool = false, paused: @MainActor () -> Void = {},
                                         done: @escaping @MainActor ([CloudSession]?, _ signInNeeded: Bool) -> Void) {
         let name = "codexThreads " + home
-        guard tooSoon(name, every: now ? 30 : 2 * 60) == false, let login = codexLogin(home: home) else { return }
+        guard tooSoon(name, every: now ? 30 : 2 * 60) == false else { return }
+        guard let login = codexLogin(home: home) else {
+            if let token = codexTokens(home: home)?["access_token"] as? String, isExpired(codexToken: token) { paused() }
+            return
+        }
         get(codexRequest(codexThreadsURL, login: login), name: name) { json, status in
             guard let json else { return done(nil, status == 401) }
             let sessions = parseCodexCloudSessions(json)
@@ -585,6 +591,10 @@ enum Online {
 
     private static let justRenewed = "A hard refresh just ran. Try again in a minute."
 
+    /// Without a click a login is renewed at most this often, also when that fails. It only happens
+    /// once a token has run out: Claude's lasts a few hours, Codex's some days.
+    private static let renewOnItsOwnEvery: TimeInterval = 2 * 3600
+
     /// `claude -p /usage` shows your limits. To ask for them, Claude Code first renews an access token that has run
     /// out, and saves it where it keeps it. It sends no message to Claude. (`claude auth status` renews nothing: it
     /// only reads the saved login.) The options keep this run from becoming a card or a saved session, and from
@@ -592,10 +602,10 @@ enum Online {
     static let renewClaude = ["-p", "/usage", "--no-session-persistence", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#]
 
     /// Has Claude Code renew its own login, with the command above.
-    /// `done` gets what went wrong, or nil.
+    /// `done` gets what went wrong, or nil. `onItsOwn` is when you didn't click (see renewOnItsOwnEvery).
     @MainActor
-    static func renewClaudeLogin(home: String, done: @escaping @MainActor (String?) -> Void) {
-        guard tooSoon("renewClaude " + home, every: 60) == false else { return done(justRenewed) }
+    static func renewClaudeLogin(home: String, onItsOwn: Bool = false, done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewClaude " + home, every: onItsOwn ? renewOnItsOwnEvery : 60) == false else { return done(justRenewed) }
         guard let cli = claudeCLI else { return done("Hard refresh needs Claude Code's claude command, and AgentSignal can't find it.") }
         DispatchQueue.global().async {
             let process = Process()
@@ -626,8 +636,8 @@ enum Online {
     /// Has Codex's own app server renew the login of one Codex login folder. It sends no message to a model.
     /// `done` gets what went wrong, or nil.
     @MainActor
-    static func renewCodexLogin(home: String, done: @escaping @MainActor (String?) -> Void) {
-        guard tooSoon("renewCodex " + home, every: 60) == false else { return done(justRenewed) }
+    static func renewCodexLogin(home: String, onItsOwn: Bool = false, done: @escaping @MainActor (String?) -> Void) {
+        guard tooSoon("renewCodex " + home, every: onItsOwn ? renewOnItsOwnEvery : 60) == false else { return done(justRenewed) }
         guard let cli = codexCLI else { return done("Hard refresh needs Codex's codex command, and AgentSignal can't find it.") }
         askCodex(#""method":"account/read","id":1,"params":{"refreshToken":true}"#, cli: cli, home: home) { _, _ in
             ["codexLimits ", "codexCloud ", "codexThreads "].forEach { lastRequest[$0 + home] = nil }   // ask again right away

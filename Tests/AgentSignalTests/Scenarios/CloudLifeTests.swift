@@ -409,6 +409,23 @@ final class CloudLifeTests: ReplayTestCase {
         expect("Fix login: stopped")
     }
 
+    // Claude Code's token runs out overnight while a cloud session works, so nobody hears that it finished.
+    func test_cardSaysItsStatusIsOldWhileTheSignInIsPaused() {
+        goOnline()
+        list(["running", "idle"]); refresh()
+        XCTAssertFalse(store.isOutdated(card("session_1")!))
+        signIn(expiresIn: -60); refresh()
+        var working = card("session_1")!
+        XCTAssertTrue(store.isOutdated(working))
+        XCTAssertFalse(store.isOutdated(card("session_2")!), "finished stays finished")
+        working.lastActivity = Date() - 12 * 3600
+        XCTAssertEqual(StatusLabel.text(for: working, outdated: true), "Working 12h ago")
+
+        signIn(expiresIn: 3600); list(["idle", "idle"]); refresh()
+        XCTAssertEqual(card("session_1")?.status, .finished)
+        XCTAssertFalse(store.isOutdated(card("session_1")!))
+    }
+
     // Live Claude usage is off, Cloud sessions is on. The sign-in ends for good, so the cloud cards stop updating.
     func test_endedSignInIsShownWhenOnlyCloudSessionsIsOn() {
         goOnline()

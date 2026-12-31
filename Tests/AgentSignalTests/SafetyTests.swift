@@ -65,16 +65,19 @@ final class SafetyTests: AgentSignalTestCase {
         XCTAssertFalse(text.contains("add-generic-password") || text.contains("delete-generic-password"), "never changes the keychain")
     }
 
-    func test_X07_aHardRefreshOnlyRunsWhenYouClickIt() {
+    func test_X07_loginsAreOnlyRenewedByAClickOrForACloudCard() {
         let online = sources["Online.swift"] ?? "", store = sources["Store.swift"] ?? ""
         XCTAssertTrue(online.contains("process.arguments = renewClaude"), "the only claude command")
         XCTAssertEqual(Array(Online.renewClaude.prefix(2)), ["-p", "/usage"], "a built-in command: it sends no message")
         XCTAssertTrue(Online.renewClaude.contains(#"{"disableAllHooks":true}"#), "or the run would show up as a card")
         for renew in ["renewClaudeLogin", "renewCodexLogin"] {
             let calls = sources.flatMap { file, text in text.components(separatedBy: "Online." + renew).dropFirst().map { _ in file } }
-            XCTAssertEqual(calls, ["Store.swift"], "\(renew) is called from one place")
+            XCTAssertEqual(calls, ["Store.swift", "Store.swift"], "\(renew) is called from two places")
             let hardRefresh = store.components(separatedBy: "func hardRefresh(")[1].components(separatedBy: "\n    }\n")[0]
-            XCTAssertTrue(hardRefresh.contains("Online." + renew), "that place is hardRefresh")
+            XCTAssertTrue(hardRefresh.contains("Online." + renew), "one is hardRefresh")
+            let onItsOwn = store.components(separatedBy: "func renewForCloudCards(")[1].components(separatedBy: "\n    }\n")[0]
+            XCTAssertTrue(onItsOwn.contains("isOutdated($0)") && onItsOwn.contains("Online.\(renew)(home: home, onItsOwn: true"),
+                          "the other only runs for a cloud card, at most every 2 hours")
         }
         for (file, text) in sources where text.replacingOccurrences(of: "func hardRefresh(", with: "").contains("hardRefresh(") {
             XCTAssertEqual(file, "Cards.swift", "which only the hard refresh menu item calls, never a timer")

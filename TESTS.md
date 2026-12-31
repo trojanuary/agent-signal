@@ -249,7 +249,7 @@ These scan the app's source code, so a future change that breaks a promise fails
 | X05 | Tests only use the fake folders. | ✅ |
 | X06 | No online check, sign-in read or pop-up permission prompt happens before the setup window's Start. | ✅ |
 | X06 | The only requests are plain GETs for Claude usage, Claude cloud sessions and AgentSignal's latest release, and Codex cloud sessions with the one POST that listens to them, plus Codex's own `codex cloud list`. Codex's login is only used for Codex cloud sessions, once you turn them on. The Claude login is never refreshed or changed by AgentSignal. | ✅ |
-| X07 | A hard refresh only runs `claude -p /usage` (with hooks off) and Codex's own app server, from one place that only the hard refresh menu item calls. | ✅ |
+| X07 | A hard refresh only runs `claude -p /usage` (with hooks off) and Codex's own app server, from the hard refresh menu item. Without a click it only runs for a cloud card that is still going, at most every 2 hours. | ✅ |
 
 ### Display text (`FormattingTests`)
 | Test | Checks | Result |
@@ -278,11 +278,11 @@ above each test tells its story.
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
 | `ClaudeProjectsTests` | Claude projects: threads with no folder on this Mac, and the titles of those that run on it | 10 | 0 |
 | `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 20 | 1 |
-| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
+| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 28 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
 | `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 0 |
-| `HardRefreshTests` | Logins that ran out: Claude Code and Codex renew them, or can't, and nothing runs unless you click. Personal and Business Codex cloud sessions stay apart | 13 | 0 |
+| `HardRefreshTests` | Logins that ran out: Claude Code and Codex renew them, or can't, and nothing runs unless you click or a cloud session is going. Personal and Business Codex cloud sessions stay apart | 16 | 0 |
 | `HookHelperTests` | Whole sessions through the real hook helper, with odd, huge and broken input | 28 | 0 |
 | `InterleaveTests` | Events that arrive late, out of order, or disagree with each other | 19 | 0 |
 | `LifecycleTests` | The app is closed, updated or asleep while agents keep working | 23 | 0 |
