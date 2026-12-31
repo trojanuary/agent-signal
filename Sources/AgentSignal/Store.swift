@@ -91,6 +91,11 @@ final class Store {
     var claudeUsagePaused: Set<String> = []
     /// The same for the cloud session list: Claude cloud cards keep their last status until then.
     var claudeCloudPaused: Set<String> = []
+    /// A Claude cloud card that was going when its login ran out: it may have finished since, and nothing can tell.
+    func isOutdated(_ session: Session) -> Bool {
+        session.agent == .claude && session.runsIn == .cloud && [.starting, .working, .needsYou].contains(session.status)
+            && claudeCloudPaused.contains(account(session.accountID)?.configDir ?? Paths.claude)
+    }
     /// Codex was installed with npm and its `node` can't be found, so it can't start.
     var codexNeedsNode = false { didSet { if !codexNeedsNode { forgetHidden("codex needs node") } } }
 

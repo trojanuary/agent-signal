@@ -278,7 +278,7 @@ above each test tells its story.
 | `ClaudeDesktopTests` | The Claude app: Code tab, SSH, Cowork, Remote Control, project threads | 31 | 0 |
 | `ClaudeProjectsTests` | Claude projects: threads with no folder on this Mac, and the titles of those that run on it | 10 | 0 |
 | `ClaudeUsageTests` | Claude's limits through a week, from open terminals, the saved copy and live answers | 20 | 1 |
-| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 27 | 0 |
+| `CloudLifeTests` | Cloud sessions, project threads and Codex cloud tasks over many refreshes | 28 | 0 |
 | `CodexAccountsTests` | Codex workspaces, plans, logins and folders that change over weeks | 26 | 0 |
 | `CodexDayTests` | Codex in the terminal, its app and the cloud: helpers, approvals, interrupts | 26 | 0 |
 | `FirstWeekTests` | Connecting and disconnecting, and what it does to the agents' settings files | 16 | 0 |

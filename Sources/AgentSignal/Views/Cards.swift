@@ -260,16 +260,19 @@ struct MarkAsButtons: View {
 }
 
 struct StatusLabel: View {
+    @Environment(Store.self) private var store
     let session: Session
     var pill = false   // the main window shows it as a tinted capsule
     var body: some View {
-        let color = Theme.color(for: session.status)
+        let outdated = store.isOutdated(session)
+        let color = outdated ? Theme.secondaryText : Theme.color(for: session.status)
         HStack(spacing: 4) {
             Image(systemName: Theme.symbol(for: session.status)).font(.system(size: 7))
-                .symbolEffect(.pulse, isActive: pill && session.status == .working)
+                .symbolEffect(.pulse, isActive: pill && session.status == .working && !outdated)
             // Redrawn by itself, so the time keeps counting while the window stays open.
-            TimelineView(.periodic(from: .now, by: 20)) { _ in Text(text) }
+            TimelineView(.periodic(from: .now, by: 20)) { _ in Text(Self.text(for: session, outdated: outdated)) }
         }
+        .help(outdated ? "This may have changed: AgentSignal can't check Claude's cloud sessions right now. Hold ↻ on Claude's usage card for a hard refresh." : "")
         .font(.system(size: 11, weight: pill ? .medium : .regular))
         .foregroundStyle(color)
         .padding(.horizontal, pill ? 7 : 0).padding(.vertical, pill ? 2 : 0)
@@ -277,8 +280,12 @@ struct StatusLabel: View {
         .fixedSize()
     }
 
-    /// Always "<status> <how long>", e.g. "Working 3m", "Stopped 2h ago".
-    private var text: String {
+    /// Always "<status> <how long>", e.g. "Working 3m", "Stopped 2h ago". An outdated one was last seen that way: "Working 12h ago".
+    static func text(for session: Session, outdated: Bool = false) -> String {
+        if outdated {
+            let seen = shortAge(session.lastActivity)
+            return (session.status == .needsYou ? "Waiting" : session.status.label) + (seen == "now" ? " just now" : " \(seen) ago")
+        }
         let age = shortAge(session.status == .stopped ? session.lastActivity : session.statusSince)
         switch session.status {
         case .needsYou: return "Waiting \(age)"
