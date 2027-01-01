@@ -45,15 +45,17 @@ The full window shows everything at once: your projects, every session, and what
 | **opencode** | ✓ | It has none | The app or its web page |
 | **Antigravity** | ✓ | Gemini models | The app |
 
-Terminal, iTerm2 and Ghostty all work, and Claude Code and Codex cloud sessions show up too. Cursor's
-and VS Code's own agents don't. Here is [the full list of what it can't see](docs/how-it-works.md#what-it-cant-track).
+Terminal, iTerm2 and Ghostty all work. Claude Code cloud sessions show up too, and so do Codex ones once
+you turn on **Settings → Codex cloud sessions**. That's off by default, because it
+[sends your Codex login to OpenAI](docs/privacy.md#codex-cloud-sessions) in a way OpenAI doesn't document.
+Cursor's and VS Code's own agents don't show up. Here is [the full list of what it can't see](docs/how-it-works.md#what-it-cant-track).
 
 ## Your data
 
 There's no AgentSignal account, server or analytics: your sessions stay in a file on your Mac, and
 the only things it contacts are your agents' own services and GitHub, for updates. You can switch
 each of those checks off, and [Privacy and safety](docs/privacy.md) lists them all, including the
-account risk of the live Claude checks.
+account risk of the live Claude checks and of Codex cloud sessions.
 
 ## Install
 

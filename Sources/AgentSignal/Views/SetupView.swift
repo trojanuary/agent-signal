@@ -10,6 +10,7 @@ struct SetupView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("setupDone") private var setupDone = false
     @AppStorage("cloudSessions") private var cloudSessions = true
+    @AppStorage("codexCloudSessions") private var codexCloudSessions = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var agyStepsOpen = false
     @State private var message = ""
@@ -218,8 +219,14 @@ struct SetupView: View {
             .font(.callout).foregroundStyle(Theme.secondaryText)
         ForEach(UsageAccess.agents, id: \.self) { UsageAccessRow(agent: $0) }
         consent($cloudSessions, "Cloud sessions",
-                "Every 2 minutes, lists your Claude Code sessions on the web. If Claude Code's login runs out while one is going, has Claude Code renew it. Same small account risk as live Claude usage. Codex cloud sessions have their own switch in Settings.")
+                "Every 2 minutes, lists your Claude Code sessions on the web. If Claude Code's login runs out while one is going, has Claude Code renew it. Same small account risk as live Claude usage.")
             .onChange(of: cloudSessions) { _, on in if on { store.fetchCloudSessions(now: true) } }
+        if state(of: .codex) != .notFound {
+            consent($codexCloudSessions, "Codex cloud sessions (off unless you turn it on)",
+                    "Without this, Codex sessions that run in the cloud don't show up. Every 2 minutes, sends your Codex login to OpenAI's own Codex server to list them and see if one is waiting for you. It never answers for you. OpenAI doesn't document this, so it can stop working, and there may be some account risk.")
+                .disabled(!cloudSessions)
+                .onChange(of: codexCloudSessions) { _, on in if on { store.fetchCloudSessions(now: true) } }
+        }
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Claude usage from Claude Code's status line").foregroundStyle(Theme.text)
