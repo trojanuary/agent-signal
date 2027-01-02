@@ -525,6 +525,7 @@ struct UsageCard: View {
     @State private var editingAgy = false
     @AppStorage("agyUsage") private var agyUsage = false
     @AppStorage("liveClaudeUsageOptIn") private var liveClaudeUsage = true
+    @AppStorage("cloudSessions") private var cloudSessions = true
     @AppStorage("codexCloudSessions") private var codexCloudSessions = false
     @State private var askingAccess = false
 
@@ -573,9 +574,7 @@ struct UsageCard: View {
             if let signedInInstead {
                 signInBanner(signedInInstead)
             } else if account.agent == .codex, store.codexCloudSkipped, !codexCloudSessions {
-                Text("Cloud sessions weren't checked: Codex cloud sessions is off in Settings.")
-                    .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                codexCloudBanner
             }
             if signedInInstead == nil, let problem = store.hardRefreshProblems[account.configDir] {
                 Label(problem, systemImage: "exclamationmark.triangle")
@@ -646,6 +645,22 @@ struct UsageCard: View {
         case .claude: !liveClaudeUsage
         default: false
         }
+    }
+
+    /// After a hard refresh with "Codex cloud sessions" off: says so, and what turning it on means.
+    private var codexCloudBanner: some View {
+        HStack(spacing: 8) {
+            Text("Cloud sessions weren't checked: Codex cloud sessions is off. It sends your Codex login to OpenAI's server in a way OpenAI doesn't document, so there may be some account risk.")
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Turn on") {
+                cloudSessions = true   // the Codex switch needs this one
+                codexCloudSessions = true
+                store.fetchCloudSessions(now: true)
+            }
+            .controlSize(.small)
+        }
+        .font(.system(size: 10.5)).foregroundStyle(Theme.secondaryText)
     }
 
     /// "Antigravity: Allow usage access to show this agent's limits." Allow… opens the

@@ -40,7 +40,7 @@ The code goes to agy, never to AgentSignal.
 Personal, add the others there: see [Several Claude or Codex accounts](#several-claude-or-codex-accounts).
 
 The window also has the **Show agent usage?** switches
-(one per agent, each with its risk), cloud sessions, the Claude status line, a short privacy
+(one per agent, each with its risk), cloud sessions (Codex's are off until you turn them on), the Claude status line, a short privacy
 summary, notifications and launch at login. **Start** opens the main window. Open it again any time
 from **Settings → Data → Show setup again**.
 
@@ -338,7 +338,7 @@ What it runs, in the background and without a Terminal window:
   ran out while a cloud session of that login was working or waiting for you: without it, AgentSignal wouldn't hear that the
   session finished. Turn off **Cloud sessions** in Settings to stop that. After a "too many requests" answer, that check still waits its hour.
 - Codex cloud sessions only come up if **Codex cloud sessions** is on in Settings (it's off by default). If it's off,
-  the card says so after a hard refresh.
+  the card says so after a hard refresh, with a **Turn on** button.
 - If the sign-in itself has ended, nothing can renew it. The card then gives you the command:
   `claude auth login` or `codex login`.
 
